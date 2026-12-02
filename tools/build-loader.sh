@@ -6,7 +6,8 @@
 #   sh tools/build-loader.sh [outdir]     (default: _site)
 #
 # Needs git and Node 18+. Upstream BangleApps is cloned shallow and sparse,
-# with only the apps listed in KEEP_APPS.
+# with only the apps listed in KEEP_APPS. apps/bangturn/install.json is
+# what blink's phone app sends the watch to update BangTurn (tools/install.js).
 #
 # tools/build-previews.sh also uses it to build one loader per open pull
 # request, with these optional settings:
@@ -51,10 +52,12 @@ fi
 # which the App Loader compares numerically and offers as an update. Needs
 # full history (fetch-depth: 0 in the workflow); without git it's left off.
 BUILD=${BANGTURN_BUILD:-$(git -C "$REPO_DIR" rev-list --count HEAD 2>/dev/null || true)}
+# When that commit was made (Unix seconds), for install.json's "built".
+BUILT=$(git -C "$SRC" log -1 --format=%ct 2>/dev/null || true)
 
 # Copy BangTurn in as apps/bangturn, with only the files its metadata uses.
 mkdir -p apps/bangturn
-node -e '
+BANGTURN_BUILT="$BUILT" node -e '
 const fs = require("fs"), path = require("path");
 const [src, dst, build, repo] = process.argv.slice(1);
 const env = process.env;
@@ -65,6 +68,14 @@ else if (/^[0-9]+$/.test(build || "")) m.version = m.version + "." + build;
 if (env.BANGTURN_PR) m.description = "Preview of PR #" + env.BANGTURN_PR + ", not merged yet. " + m.description;
 fs.writeFileSync(path.join(dst, "metadata.json"), JSON.stringify(m, null, 2) + "\n");
 console.log("bangturn version " + m.version);
+// What blink'"'"'s phone app sends the watch to update BangTurn (tools/install.js,
+// installJson), made with the source'"'"'s own tool (a PR'"'"'s preview with its own).
+const tool = path.join(src, "tools/install.js");
+const inst = fs.existsSync(tool) && require(tool);
+if (inst && inst.installJson) {
+  const built = parseInt(env.BANGTURN_BUILT || "", 10) || undefined;
+  fs.writeFileSync(path.join(dst, "install.json"), JSON.stringify(inst.installJson(dst, m.version, built)));
+}
 ' "$SRC" apps/bangturn "$BUILD" "$REPO_DIR"
 
 # apps.json is normally made by Jekyll on GitHub Pages; build it directly.
