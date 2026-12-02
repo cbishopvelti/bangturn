@@ -72,6 +72,13 @@ On the walk screen:
 - A new walk starts a new log; the last one stays on the watch until then. It stops at 1 MB (about 4 hours at a fix a second), and isn't started with less than 1 MB of storage free.
 - Info shows its size. The App Loader's download button for BangTurn (`interface.html`) saves it as a CSV file, or deletes it.
 
+## Routes
+
+- Each walk keeps its route: where it went, a point every 15 m along the good fixes (the ones the speeds count, so GPS jumps and poor fixes are left out), whatever the GPS log setting. One file per walk, `bangturn.r<start>` (a StorageFile), one CSV line a point, `now,lat,lon` (the watch's clock in ms, 5 decimals). The first line is `# bangturn route 1 start=<ms> dur=<ms>`, and `# end=<ms>` follows the last point (the last good fix) when the walk ends or is cancelled, also when the watch was off at the end.
+- A file stays until whoever reads it erases it. A new walk erases the oldest beyond 10, and starts no route with less than 64 KB of storage free. About 1 KB per 500 m.
+- For other apps: a route without `# end` belongs to the walk that's running (bangturn.json's `start`); one with it, or whose walk isn't running, is finished. BangTurn's "end" and "cancel" events (`Bangle.on("bangturn", ...)`) come once the end is written. blink reads finished routes, sends them to its phone app for its share pages, and erases each once the phone has it.
+- The App Loader's download button for BangTurn (`interface.html`) lists the walks and saves each as a GPX file.
+
 ## Alerts
 
 - Start confirmation: one short buzz (~100 ms).

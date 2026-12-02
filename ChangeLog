@@ -6,3 +6,4 @@
 1.04: Countdown buzzes just buzz: no re-lock afterwards (a buzz may light and unlock the watch for a moment)
 1.05: A tap on the widget bar no longer starts a walk, so other apps' widgets can be tapped on the start screen
 1.06: New icon: the U-turn arrow is one continuous line (the old one had a gap that looked like it had been cut)
+1.07: Each walk keeps its route (a point every 15 m, the last 10 walks), to download as GPX from the App Loader, or for apps such as blink to show

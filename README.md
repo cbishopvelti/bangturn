@@ -50,6 +50,14 @@ go to **My Apps**, and press the download button next to BangTurn.
 Gadgetbridge's own App Loader on the phone works too, without disconnecting.
 **Download GPS log** saves it as a CSV file. The same page can delete it.
 
+## Walks
+
+Each walk keeps its route on the watch, a point every 15 m (about 1 KB per
+500 m), for the last 10 walks. In the App Loader's **My Apps**, the download
+button next to BangTurn lists them and saves each as a GPX file, for a map or
+another app. blink, if you use it, takes them off the watch by itself and
+shows them on its share pages.
+
 ## Leaving the app
 
 The walk keeps running when you leave the app: swipe right or long-press the
