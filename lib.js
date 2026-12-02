@@ -81,10 +81,11 @@ exports.setUnits = function (u) {
   emit("settings");
   return u;
 };
-/* The GPS log setting: when on, each walk records every GPS fix it gets
-   to bangturn.log (see bangturn.speed), for checking the speeds against
-   what GPS really sent. Saved in bangturn.settings.json as { log }. Off by
-   default. Applies from the next walk. Emits "settings". */
+/* The GPS log setting: when on, each walk keeps its route (a point every
+   15 m) in a file of its own, bangturn.r<start> (see bangturn.speed), for
+   the App Loader's GPX download and for apps such as blink. Saved in
+   bangturn.settings.json as { log }. Off by default. Applies from the next
+   walk. Emits "settings". */
 exports.getLog = function () {
   return !!(require("Storage").readJSON(SETTINGS, 1) || {}).log;
 };

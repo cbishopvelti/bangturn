@@ -1,6 +1,8 @@
-/* GPS log tests: the "GPS log" setting, what bangturn.log records (every
-   fix with a position, as it came), a new log per walk, -1 min, app changes,
-   the size limit, the menu items and Info.
+/* GPS log tests: with the "GPS log" setting on, each walk keeps where it
+   went in its own file (bangturn.r<start>), a point every 15 m along the
+   good fixes, with an end line when the walk ends or is cancelled; app
+   changes carry on the same file, and a new walk erases the oldest beyond
+   10. Off (the default), nothing is kept. The menu items and Info.
    Run: node tests/run.js tests/log.test.js -v */
 const { test, assert } = require("./harness");
 const walker = require("./walker");
@@ -8,118 +10,146 @@ const walker = require("./walker");
 const MIN = 60000;
 const BT = 'require("bangturn")';
 const SP = 'require("bangturn.speed")';
-const LOG = "bangturn.log";
 
-/* the log as lines (a StorageFile: Storage.read can't see it) */
-const log = h => h.eval(`(function(f){var s="",c;while((c=f.read(4096))!==undefined)s+=c;return s})(require("Storage").open("${LOG}","r"))`)
+/* a route file's lines (a StorageFile: Storage.read can't see it) */
+const lines = (h, name) => h.eval(`(function(f){var s="",c;while((c=f.read(4096))!==undefined)s+=c;return s})(require("Storage").open(${JSON.stringify(name)},"r"))`)
   .split("\n").filter(l => l);
-const fixes = h => log(h).filter(l => /^\d/.test(l)).map(l => l.split(","));
-const start = (h, ago) => h.tx(`${BT}.start(Date.now()-${ago || 0})`);
+const points = (h, name) => lines(h, name).filter(l => /^\d/.test(l)).map(l => l.split(",").map(Number));
+const start = (h, ago) => { h.tx(`${BT}.start(Date.now()-${ago || 0})`); return h.eval(`${BT}.read().start`); };
+const logOn = h => h.tx(`${BT}.setLog(true)`);
 function spyMenu(h) {
   h.tx(`global.MENU=null;(function(o){E.showMenu=function(m){MENU=m||null;return o.apply(E,arguments)}})(E.showMenu)`);
 }
 const menuItems = h => h.eval(`MENU&&Object.keys(MENU).filter(function(k){return k!==""})`);
+const routes = h => h.eval(`${SP}.routes()`);
+/* m between two [now, lat, lon] points */
+const metres = (a, b) => {
+  const dy = b[1] - a[1], dx = (b[2] - a[2]) * Math.cos(b[1] * Math.PI / 180);
+  return Math.sqrt(dx * dx + dy * dy) * 111195;
+};
 
-test("off by default: a walk writes no log", async h => {
+test("off by default: a walk keeps no route", async h => {
   assert.eq(h.eval(`${BT}.getLog()`), false);
   const w = walker(h);
   start(h);
-  w.walk(5, 30);
-  assert.eq(h.eval(`${SP}.logSize()`), 0);
-  assert.eq(log(h), []);
+  w.walk(5, 60);
+  h.tx(`${BT}.cancel()`);
+  assert.eq(routes(h), []);
 });
 
-test("the setting is saved beside the others", async h => {
+test("the setting is saved beside the others, and applies from the next walk", async h => {
   h.tx(`${BT}.setUnits("mph")`);
   assert.eq(h.eval(`${BT}.setLog(true)`), true);
   assert.eq(h.eval(`require("Storage").readJSON("bangturn.settings.json")`), { units: "mph", log: true });
-  assert.eq(h.eval(`${BT}.getLog()`), true);
-  assert.eq(h.eval(`${BT}.setLog(false)`), false);
   assert.eq(h.eval(`${BT}.getUnits()`), "mph", "units untouched");
-});
-
-test("on: every fix with a position, as it came, even the ones the speeds ignore", async h => {
-  h.tx(`${BT}.setLog(true)`);
   const w = walker(h);
-  const now = h.eval("Date.now()");
-  start(h);
-  const s = h.eval(`${BT}.read().start`);
-  w.noFix(); // no position: not logged
-  w.walk(5, 3);
-  w.fix({ hdop: 9 }); // too poor for the speeds, still logged
-  w.fixAt(1, 0); // a 1 km jump, still logged
-  w.fix({ externalSource: true, time: null, satellites: undefined }); // as Gadgetbridge sends it
-  const l = log(h);
-  assert.eq(l[0], `# bangturn GPS log 1 start=${s} t0=${s} dur=${60 * MIN}`);
-  assert.eq(l[1], "now,time,lat,lon,hdop,speed,sats,src");
-  assert(/^# w \{.*"lat":/.test(l[2]), "the watch's first fix in full: " + l[2]);
-  const f = fixes(h);
-  assert.eq(f.length, 6, "3 walking, 1 poor, 1 jump, 1 phone");
-  assert.eq(f.map(c => c[7]), ["w", "w", "w", "w", "w", "p"]);
-  assert(+f[0][0] >= now && +f[0][0] < now + 5000, "now is the watch's clock");
-  assert.eq(f[1][1] - f[0][1], 1000, "a second apart on the GPS clock");
-  assert.near(+f[2][2], w.lat, 1e-9, "lat as sent");
-  assert.near(+f[2][3], w.lon, 1e-9, "lon as sent");
-  assert.eq(f[3][4], "9", "hdop");
-  assert.eq(f[0][6], "8", "satellites");
-  assert.near(+f[4][2] - w.lat, 1 / 111.195, 1e-6, "the jump as it came");
-  assert.eq(f[5][1], "", "no time: empty");
-  assert.eq(f[5][6], "", "no satellites: empty");
-  assert(l.some(x => /^# p \{.*"externalSource":true/.test(x)), "the phone's first fix in full");
-  assert.eq(l.filter(x => /^# [pw] /.test(x)).length, 2, "one full fix per source");
-  assert(h.eval(`${SP}.logSize()`) > 200);
-});
-
-test("-1 min is noted; the log stays after the walk, and the next walk starts a new one", async h => {
-  h.tx(`${BT}.setLog(true)`);
-  const w = walker(h);
-  start(h);
-  w.walk(5, 5);
-  h.tx(`${BT}.minusOne()`);
-  const t0 = h.eval(`${BT}.startTime()`);
-  w.walk(5, 5);
-  assert(log(h).includes(`# t0=${t0}`), "the new effective start");
-  assert.eq(fixes(h).length, 10);
+  const s = start(h);
+  h.tx(`${BT}.setLog(false)`);
+  w.walk(5, 60);
+  assert(points(h, "bangturn.r" + s).length >= 4, "the walk that was logging carries on");
   h.tx(`${BT}.cancel()`);
-  assert.eq(fixes(h).length, 10, "kept after the walk");
-  w.walk(5, 5);
-  assert.eq(fixes(h).length, 10, "nothing logged without a walk");
   start(h);
-  w.walk(5, 3);
-  assert.eq(fixes(h).length, 3, "a new walk, a new log");
-  assert.eq(log(h).filter(l => l.startsWith("# bangturn")).length, 1);
+  w.walk(5, 60);
+  assert.eq(routes(h), ["bangturn.r" + s], "the next walk isn't logged");
 });
 
-test("app changes carry on the same log", async h => {
-  h.tx(`${BT}.setLog(true)`);
+test("the raw GPS log of 1.06 and before goes with the next walk", async h => {
+  h.tx('require("Storage").open("bangturn.log","w").write("# bangturn GPS log 1\\n")');
+  logOn(h);
+  start(h);
+  assert.eq(h.eval('require("Storage").open("bangturn.log","r").getLength()'), 0);
+});
+
+test("a walk keeps its route: a point every 15 m, and the end", async h => {
+  logOn(h);
+  const w = walker(h);
+  const s = start(h);
+  const name = "bangturn.r" + s;
+  assert.eq(routes(h), [name]);
+  w.walk(5, 60); // 83 m north
+  w.walk(5, 60, { east: true }); // 83 m east
+  const p = points(h, name);
+  assert.eq(lines(h, name)[0], `# bangturn route 1 start=${s} dur=${60 * MIN}`);
+  assert(p.length >= 9 && p.length <= 13, p.length + " points for 167 m");
+  for (let i = 1; i < p.length; i++) {
+    const m = metres(p[i - 1], p[i]);
+    assert(m >= 13 && m < 18, "points 15 m apart (to 5 decimals): " + m);
+  }
+  assert(p.every(q => q[0] >= s), "the watch's clock");
+  assert.near(p[0][1], 51.5, 1e-4, "starts where the walk did");
+  h.tx(`${BT}.cancel()`);
+  const l = lines(h, name);
+  assert(/^# end=\d+$/.test(l[l.length - 1]), "ends with the end: " + l[l.length - 1]);
+  const last = points(h, name).pop();
+  assert.near(last[1], w.lat, 2e-5, "the last fix is the route's last point");
+  assert.near(last[2], w.lon, 2e-5);
+  w.walk(5, 60);
+  assert.eq(points(h, name).length, p.length + 1, "nothing more after the walk");
+  assert.eq(routes(h).length, 1, "kept after the walk");
+});
+
+test("poor fixes and jumps aren't on the route", async h => {
+  logOn(h);
+  const w = walker(h);
+  const s = start(h);
+  w.walk(5, 30);
+  const n = points(h, "bangturn.r" + s).length;
+  w.fixAt(0.5, 0, { hdop: 9 });
+  w.fixAt(1, 0); // a jump
+  w.skip(1);
+  w.fixAt(0.5, 0.5);
+  assert.eq(points(h, "bangturn.r" + s).length, n);
+});
+
+test("the walk's end writes the end, and app changes carry on the same route", async h => {
+  logOn(h);
   const w = walker(h);
   await h.load("bangturn.app.js");
-  start(h);
-  w.walk(5, 20);
+  const s = start(h, 59 * MIN);
+  w.walk(5, 30);
   await h.load(); // back to the clock
-  w.walk(5, 20);
-  await h.load("bangturn.app.js");
-  w.walk(5, 20);
-  assert.eq(fixes(h).length, 60);
-  assert.eq(log(h).filter(l => l.startsWith("# bangturn")).length, 1, "one header");
+  w.walk(5, 30);
+  const name = "bangturn.r" + s;
+  const before = points(h, name).length;
+  assert(before >= 5, before + " points");
+  assert.eq(lines(h, name).filter(l => l.startsWith("# bangturn")).length, 1, "one header");
+  await h.wait(2 * MIN);
+  assert.eq(h.eval(`${BT}.isActive()`), false, "the walk ended");
+  const l = lines(h, name);
+  assert(/^# end=\d+$/.test(l[l.length - 1]), "ends with the end: " + l[l.length - 1]);
 });
 
-test("the log stops at its size limit", async h => {
-  h.tx(`${BT}.setLog(true)`);
+test("a walk that ended while the watch was off still gets its end", async h => {
+  logOn(h);
   const w = walker(h);
-  start(h);
-  h.tx(`${SP}.LOG_MAX=400`);
-  w.walk(5, 10);
-  const l = log(h);
-  assert.eq(l[l.length - 1], "# full", "stopped, and says so");
-  const n = fixes(h).length;
-  assert(n > 0 && n < 10, n + " fixes before the limit");
-  w.walk(5, 10);
-  assert.eq(fixes(h).length, n, "no more after it");
-  assert.eq(h.eval(`${SP}.stats().outMs`), 19000, "the speeds carry on");
+  const s = start(h, 50 * MIN);
+  w.walk(5, 90);
+  await h.load(); // leaving the app saves the state
+  // as if the watch had been off past the walk's end: boot finishes it
+  h.tx(`${BT}.write({start:${s - 20 * MIN},dur:60,offset:0,turned:false})`);
+  await h.load();
+  assert.eq(h.eval(`${BT}.isActive()`), false);
+  const l = lines(h, "bangturn.r" + s);
+  assert(/^# end=\d+$/.test(l[l.length - 1]), "ends with the end: " + l[l.length - 1]);
+  assert(points(h, "bangturn.r" + s).length >= 5);
 });
 
-test("idle menu and Settings: GPS log switches with a tap; Info shows the size", async h => {
+test("a new walk erases the oldest beyond 10 routes", async h => {
+  logOn(h);
+  const w = walker(h);
+  const starts = [];
+  for (let i = 0; i < 11; i++) {
+    starts.push(start(h, (12 - i) * MIN));
+    w.walk(5, 15);
+    h.tx(`${BT}.cancel()`);
+  }
+  const r = routes(h);
+  assert.eq(r.length, 10);
+  assert.eq(r, starts.slice(1).map(s => "bangturn.r" + s), "oldest first, the first walk's gone");
+  assert(points(h, r[9]).length >= 1);
+});
+
+test("idle menu and Settings: GPS log switches with a tap; Info shows the walks kept", async h => {
   await h.load("bangturn.app.js");
   spyMenu(h);
   h.tx("showIdleMenu()");
@@ -128,7 +158,13 @@ test("idle menu and Settings: GPS log switches with a tap; Info shows the size",
   assert.eq(h.eval('MENU[""].selected'), 3, "stays on GPS log");
   assert.eq(h.eval(`${BT}.getLog()`), true);
   h.tx('MENU["Info"]()');
-  assert.eq(h.eval('MENU["GPS log"].value'), "0 KB");
+  assert.eq(h.eval('MENU["GPS log"].value'), "on");
+  const w = walker(h);
+  start(h);
+  w.walk(5, 30);
+  h.tx(`${BT}.cancel()`);
+  h.tx("showInfo()");
+  assert.eq(h.eval('MENU["GPS log"].value'), "on, 1 walk");
   h.tx(`eval(require("Storage").read("bangturn.settings.js"))(function(){})`);
   assert.eq(menuItems(h), ["Length: 60 min", "Units: kph", "GPS log: on", "Use watch GPS: yes"]);
   h.tx('MENU["GPS log: on"]()');
@@ -137,5 +173,5 @@ test("idle menu and Settings: GPS log switches with a tap; Info shows the size",
   await h.load("bangturn.app.js");
   spyMenu(h);
   h.tx("showInfo()");
-  assert.eq(h.eval('MENU["GPS log"].value'), "off");
+  assert.eq(h.eval('MENU["GPS log"].value'), "off, 1 walk");
 });

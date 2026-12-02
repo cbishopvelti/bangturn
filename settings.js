@@ -2,8 +2,8 @@
    Settings > Apps > BangTurn. The walk length, which opens the
    scroll wheel picker (bangturn.picker). A new length applies to the next
    walk; a walk that is running keeps its own. And the speed units
-   (kph or mph), switched with a tap, and the GPS log (see
-   bangturn.speed), on or off, and whether the watch's own GPS may be used
+   (kph or mph), switched with a tap, and the GPS log (each walk's
+   route, see bangturn.speed), on or off, and whether the watch's own GPS may be used
    (no: phone GPS only). */
 (function (back) {
   var bt = require("bangturn");
