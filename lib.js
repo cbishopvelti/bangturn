@@ -113,6 +113,30 @@ exports.setWatchGps = function (on) {
   emit("settings");
   return !!on;
 };
+/* Swipe right = back, in BangTurn's menus and the length picker only (never
+   on the start or walk screen). `o` is the menu's "" options or the
+   picker's setUI options, with its `back`: this adds a swipe listener that
+   calls it, and a `remove` (kept by E.showMenu / Bangle.setUI) that takes
+   the listener off when the screen changes. Returns `o`.
+   - The swipe stops there (E.stopEventPropagation), so other apps' swipe
+     listeners, and the swipe handler of the screen that back opens (the
+     start or walk screen's swipe right goes to the clock), don't act on
+     the same swipe.
+   - The Back Swipe app (backswipe) stands aside when an app has its own
+     swipe listener, so it doesn't go back a second time. */
+exports.swipeBack = function (o) {
+  function sw(lr) {
+    if (lr > 0) { E.stopEventPropagation(); o.back(); }
+  }
+  var rm = o.remove;
+  o.remove = function () {
+    Bangle.removeListener("swipe", sw);
+    if (rm) rm();
+  };
+  Bangle.on("swipe", sw);
+  return o;
+};
+
 /* A speed in kph, in units `u` (a non-number is passed through) */
 exports.toUnits = function (v, u) {
   return u == "mph" && typeof v == "number" ? v / MPH : v;

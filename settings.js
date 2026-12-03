@@ -10,7 +10,8 @@
   /* A toggle draws the menu again where it was scrolled to, not at the top. */
   function again() { menu(shown && shown.scroller ? shown.scroller.scroll : undefined); }
   function menu(scroll) {
-    var m = { "": { title: "BangTurn", back: back } };
+    // a swipe right goes back too, like the back arrow
+    var m = { "": bt.swipeBack({ title: "BangTurn", back: back }) };
     if (scroll !== undefined) m[""].scroll = scroll;
     // a plain item, so a tap opens the wheels rather than a number stepper
     m["Length: " + bt.getMins() + " min"] = function () {
