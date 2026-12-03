@@ -282,19 +282,28 @@ function drawGoal(r, y) {
   g.setFontAlign(1, 0).drawString(r.d, x2 - kw, y).setColor(g.theme.fg);
 }
 
+/* The symbol for a row's leg, centred on (cx, cy): an arrow pointing right
+   for Out, left for Back (the way out, then turned round and coming back).
+   Thick and filled, so it reads at a glance and the same locked. */
+function drawLeg(a, cx, cy) {
+  var d = a == "Back" ? -1 : 1;
+  g.fillRect(cx - d * 9, cy - 1, cx + d * 2, cy + 1)
+    .fillPoly([cx, cy - 7, cx + d * 9, cy, cx, cy + 7]);
+}
+
 /* The walk's rows, in columns so the numbers line up and don't move:
-     Out   5.2 kph   28:45     label, average speed, time to the origin
-     Back  4.9 kph   31:02     (only on the way back, always in this place)
+     ->  5.2 kph   28:45     arrow for the leg, average speed, time to the origin
+     <-  4.9 kph   31:02     (Back: only on the way back, always in this place)
      (o) 5.2  (/) 4.9  -0.3 kph   always the bottom row (see drawGoal)
-   Labels and units are small, the numbers big. The units are the Units
+   The leg is an arrow, not a word (see drawLeg). Units are small, the numbers big. The units are the Units
    setting's: "mph" in place of "kph". */
 function drawRows(rows) {
   var R = Bangle.appRect, y0 = R.y + 77 + TOP, x1 = R.x + 3, x2 = R.x2 - 3;
-  var NUM = 22, LBL = 15, SX = R.x + 76; // speeds end at SX
+  var NUM = 22, SX = R.x + 76; // speeds end at SX
   rows.forEach(function (r) {
     var y = y0 + (r.d ? 2 : r.a == "Back" ? 1 : 0) * 22;
     if (r.d) return drawGoal(r, y);
-    g.setFont("Vector", LBL).setFontAlign(-1, 0).drawString(r.a, x1, y + 1);
+    drawLeg(r.a, x1 + 9, y);
     g.setFont("Vector", NUM).setFontAlign(1, 0).drawString(r.v, SX, y);
     g.setFont("Vector", 12).setFontAlign(-1, 0).drawString(units, SX + 2, y + 2);
     var kx = SX + 5 + g.stringWidth(units); // where the units end

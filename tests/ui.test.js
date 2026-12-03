@@ -204,9 +204,20 @@ test("running back: Out and Back speed rows", async h => {
   h.tx("global.SP={out:5.2,back:null}");
   assert.eq(screenText(h).rows, ["Out 5.2 kph", "Back -- kph"]);
   spyDraw(h);
+  h.tx(`global.LEGS=[];(function(o){global.drawLeg=function(a){LEGS.push(a);return o.apply(this,arguments)}})(drawLeg)`);
   h.tx('Bangle.emit("bangturn","offset")');
   const drawn = h.eval("DRAWN");
-  assert(drawn.includes("Back") && drawn.includes("--"), JSON.stringify(drawn));
+  assert(drawn.includes("--"), JSON.stringify(drawn));
+  assert(!drawn.includes("Out") && !drawn.includes("Back"), "symbols, not words: " + JSON.stringify(drawn));
+  assert.eq(h.eval("LEGS"), ["Out", "Back"], "an arrow for each leg");
+  // the arrows point the way of the leg: right for Out, left for Back
+  const R = h.eval("Bangle.appRect");
+  const leg = r => h.eval(`(function(){var y=${R.y + 77 + 16 + r * 22},l=0,rt=0;
+    for(var x=${R.x + 3};x<=${R.x + 21};x++){var c=0;for(var dy=-7;dy<=7;dy++)if(g.getPixel(x,y+dy)!=g.theme.bg)c++;
+    if(x<${R.x + 12})l+=c;else rt+=c}return [l,rt]})()`);
+  const [o, b] = [leg(0), leg(1)];
+  assert(o[1] > o[0], "Out points right: " + o);
+  assert(b[0] > b[1], "Back points left: " + b);
 });
 
 test("time to the origin beside each speed, and the bottom row: speed needed, speed now, difference", async h => {
@@ -270,6 +281,8 @@ test("locked: times to the origin grey their seconds and stay in place; rows don
   h.tx("global.SP={out:5.2,back:4.8,now:5.1,home:1.4}");
   // record [string, x, y, font, x alignment is left] for each drawString
   h.tx(`global.AT=[];(function(o){g.drawString=function(s,x,y){AT.push([""+s,Math.round(x),Math.round(y),g.getFont()]);return o.apply(g,arguments)}})(g.drawString)`);
+  // and each leg's arrow, as [leg, x, y, "arrow"]
+  h.tx(`(function(o){global.drawLeg=function(a,x,y){AT.push([a,x,y,"arrow"]);return o.apply(this,arguments)}})(drawLeg)`);
   h.tx('Bangle.setLocked(false);Bangle.emit("lock",false)');
   const open = h.eval("AT");
   const at = (list, s) => list.find(a => a[0] == s) || assert(false, `drew "${s}": ${JSON.stringify(list)}`);
