@@ -175,3 +175,37 @@ test("idle menu and Settings: GPS log switches with a tap; Info shows the walks 
   h.tx("showInfo()");
   assert.eq(h.eval('MENU["GPS log"].value'), "off, 1 walk");
 });
+
+test("a toggle keeps the menu where it was scrolled to (idle, walk and Settings menus)", async h => {
+  await h.load("bangturn.app.js");
+  // the menu as drawn, and what E.showMenu gave back (its scroller)
+  h.tx(`global.MENU=null;(function(o){E.showMenu=function(m){MENU=m||null;return global.SHOWN=o.apply(E,arguments)}})(E.showMenu)`);
+  const scroll = () => h.eval("SHOWN.scroller.scroll");
+  // as a drag leaves it, within the menu's range (Settings, 4 rows, scrolls 8 px at most)
+  const scrollDown = px => { h.tx(`SHOWN.scroller.scroll=${px};SHOWN.scroller.draw()`); return scroll(); };
+  h.tx("showIdleMenu()");
+  assert.eq(scroll(), -24, "opens at the top");
+  let at = scrollDown(20);
+  h.tx('MENU["GPS log: off"]()');
+  assert.eq(menuItems(h), ["Length: 60 min", "Info", "Units: kph", "GPS log: on", "Use watch GPS: yes"]);
+  assert.eq(scroll(), at, "GPS log");
+  h.tx('MENU["Units: kph"]()');
+  assert.eq(scroll(), at, "units");
+  h.tx('MENU["Use watch GPS: yes"]()');
+  assert.eq(scroll(), at, "watch GPS");
+  h.tx("showIdleMenu()");
+  assert.eq(scroll(), -24, "opened afresh: the top");
+  start(h);
+  h.tx("showWalkMenu()");
+  at = scrollDown(20);
+  h.tx('MENU["Units: mph"]()');
+  assert.eq(scroll(), at, "walk menu");
+  h.tx('MENU["-1 min"]()');
+  assert.eq(scroll(), at, "-1 min");
+  h.tx(`${BT}.cancel()`);
+  h.tx(`eval(require("Storage").read("bangturn.settings.js"))(function(){})`);
+  at = scrollDown(8);
+  h.tx('MENU["GPS log: on"]()');
+  assert.eq(menuItems(h), ["Length: 60 min", "Units: kph", "GPS log: off", "Use watch GPS: no"]);
+  assert.eq(scroll(), at, "Settings");
+});

@@ -6,9 +6,12 @@
    route, see bangturn.speed), on or off, and whether the watch's own GPS may be used
    (no: phone GPS only). */
 (function (back) {
-  var bt = require("bangturn");
-  function menu() {
+  var bt = require("bangturn"), shown;
+  /* A toggle draws the menu again where it was scrolled to, not at the top. */
+  function again() { menu(shown && shown.scroller ? shown.scroller.scroll : undefined); }
+  function menu(scroll) {
     var m = { "": { title: "BangTurn", back: back } };
+    if (scroll !== undefined) m[""].scroll = scroll;
     // a plain item, so a tap opens the wheels rather than a number stepper
     m["Length: " + bt.getMins() + " min"] = function () {
       E.showMenu();
@@ -19,17 +22,17 @@
     };
     m["Units: " + bt.getUnits()] = function () {
       bt.setUnits(bt.getUnits() == "kph" ? "mph" : "kph");
-      menu();
+      again();
     };
     m["GPS log: " + (bt.getLog() ? "on" : "off")] = function () {
       bt.setLog(!bt.getLog());
-      menu();
+      again();
     };
     m["Use watch GPS: " + (bt.getWatchGps() ? "yes" : "no")] = function () {
       bt.setWatchGps(!bt.getWatchGps());
-      menu();
+      again();
     };
-    E.showMenu(m);
+    shown = E.showMenu(m);
   }
   menu();
 })

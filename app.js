@@ -95,8 +95,17 @@ function tto(km, v) {
 function unitsItem(menu, again, i) {
   menu["Units: " + units] = function () {
     units = bt.setUnits(units == "kph" ? "mph" : "kph");
-    again(i);
+    again(i, menuScroll());
   };
+}
+
+/* The menu on screen (what E.showMenu returned), and how far it's scrolled:
+   a menu drawn again after a toggle opens where it was, not at the top. */
+var menuShown;
+function menuScroll() { return menuShown && menuShown.scroller ? menuShown.scroller.scroll : undefined; }
+function showMenuAt(menu, scroll) {
+  if (scroll !== undefined) menu[""].scroll = scroll;
+  menuShown = E.showMenu(menu);
 }
 
 function pad(n) { return ("0" + n).substr(-2); }
@@ -412,13 +421,13 @@ function start() {
 function watchGpsItem(menu, again, i) {
   menu["Use watch GPS: " + (bt.getWatchGps() ? "yes" : "no")] = function () {
     bt.setWatchGps(!bt.getWatchGps());
-    again(i);
+    again(i, menuScroll());
   };
 }
 
 /* Before a walk: set the length (a tap on the idle screen starts it). Back (or the button) returns
    to the idle screen without starting anything. */
-function showIdleMenu(selected) {
+function showIdleMenu(selected, scroll) {
   stopTimers();
   screen = "menu";
   var menu = { "": { title: "BangTurn", back: showMain, selected: selected || 0 } };
@@ -427,14 +436,14 @@ function showIdleMenu(selected) {
   unitsItem(menu, showIdleMenu, 2);
   menu["GPS log: " + (bt.getLog() ? "on" : "off")] = function () {
     bt.setLog(!bt.getLog());
-    showIdleMenu(3);
+    showIdleMenu(3, menuScroll());
   };
   watchGpsItem(menu, showIdleMenu, 4);
-  E.showMenu(menu);
+  showMenuAt(menu, scroll);
   startMenuTimer();
 }
 
-function showWalkMenu(selected) {
+function showWalkMenu(selected, scroll) {
   stopTimers();
   screen = "menu";
   var off = bt.read().offset || 0;
@@ -442,13 +451,13 @@ function showWalkMenu(selected) {
   menu["Resume"] = showMain;
   menu["-1 min" + (off ? " (-" + off + ")" : "")] = function () {
     bt.minusOne();
-    if (bt.isActive()) showWalkMenu(1); else showMain();
+    if (bt.isActive()) showWalkMenu(1, menuScroll()); else showMain();
   };
   menu["Cancel walk"] = function () { bt.cancel(); showMain(); };
   menu["Info"] = function () { showInfo(); };
   unitsItem(menu, showWalkMenu, 4);
   watchGpsItem(menu, showWalkMenu, 5);
-  E.showMenu(menu);
+  showMenuAt(menu, scroll);
   startMenuTimer();
 }
 
