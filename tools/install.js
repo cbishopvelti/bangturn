@@ -48,9 +48,10 @@ function fileCmds(f) {
 
 /* Code that writes every file plus the App Loader's record of the app
    (<id>.info, so the launcher lists it), one statement per line. */
-function installCode(root) {
+function installCode(root, version) {
   root = root || ROOT;
   const meta = JSON.parse(fs.readFileSync(path.join(root, "metadata.json")));
+  if (version) meta.version = version;
   const files = appFiles(root);
   // the same <id>.info the App Loader writes (core/js/appinfo.js), which
   // the launcher lists apps from
@@ -63,7 +64,8 @@ function installCode(root) {
   if (meta.tags) info.tags = meta.tags;
   info.files = [infoName].concat(files.map(f => f.name)).join(",");
   if (meta.data) info.data = meta.data.map(d => d.name || d.wildcard).join(",");
-  let out = "";
+  // Spare files a phone update left behind if it was cut off (installJson).
+  let out = `require("Storage").list(/^${meta.id}\\.upd/).forEach(function(f){require("Storage").erase(f);});\n`;
   for (const f of files) out += fileCmds(f);
   out += `require("Storage").writeJSON(${JSON.stringify(infoName)},${JSON.stringify(info)});\n`;
   return out;
@@ -83,7 +85,186 @@ function bundle(root) {
   return out;
 }
 
-module.exports = { appFiles, writeFileCmds, fileCmds, installCode, bundle };
+/* What a file holds once installed, as bytes in a string: the source, or
+   for an evaluated file (the icon) the value of its expression, if Node can
+   work it out (atob only); undefined if not. */
+function installedContent(f) {
+  if (!f.evaluate) return f.content;
+  try {
+    const atob = b => Buffer.from(b, "base64").toString("latin1");
+    const v = new Function("atob", "return (" + f.content.trim() + ");")(atob);
+    return typeof v == "string" ? v : undefined;
+  } catch (e) { return undefined; }
+}
+
+/* CRC32 of a byte string, as Espruino's E.CRC32 gives it. */
+function crc32(bytes) {
+  return require("zlib").crc32(Buffer.from(bytes, "latin1"));
+}
+
+/* The source without its comments, and without the spaces at the ends of
+   its lines, for the phone's update (installJson): about 40% smaller, so
+   less to send over Bluetooth. Every line stays where it was, so an error on
+   the watch still names the source's line. Strings, template literals and
+   regular expressions are kept as they are. */
+function compact(src) {
+  let out = "", i = 0;
+  const n = src.length;
+  // the last character of code before here, to tell a regex from a division
+  let prev = "";
+  const regexAfter = c => c === "" || "(,=:[!&|?{};+-*%<>~^".includes(c);
+  const word = () => { const m = /[A-Za-z_$][\w$]*$/.exec(out); return m ? m[0] : ""; };
+  const trimEnd = () => { out = out.replace(/[ \t]+$/, ""); };
+  while (i < n) {
+    const c = src[i], d = src[i + 1];
+    if (c == "/" && d == "/") {
+      while (i < n && src[i] != "\n") i++;
+    } else if (c == "/" && d == "*") {
+      const e = src.indexOf("*/", i + 2);
+      if (e < 0) throw new Error("unfinished comment");
+      const lines = src.slice(i, e).split("\n").length - 1;
+      i = e + 2;
+      if (lines) { trimEnd(); out += "\n".repeat(lines); prev = ""; while (src[i] == " " || src[i] == "\t") i++; }
+      else if (!/[ \t\n]$/.test(out) && out) out += " ";
+    } else if (c == "\n") {
+      trimEnd(); out += "\n"; i++;
+      while (src[i] == " " || src[i] == "\t") i++;
+    } else if (c == '"' || c == "'" || c == "`") {
+      let j = i + 1, depth = 0;
+      for (; j < n; j++) {
+        if (src[j] == "\\") { j++; continue; }
+        if (c == "`" && src[j] == "$" && src[j + 1] == "{") { depth++; j++; continue; }
+        if (c == "`" && depth && src[j] == "}") { depth--; continue; }
+        if (src[j] == c && !depth) break;
+      }
+      if (j >= n) throw new Error("unfinished string");
+      out += src.slice(i, j + 1); prev = c; i = j + 1;
+    } else if (c == "/" && (regexAfter(prev) || ["return", "typeof", "case", "do", "else", "in", "of", "void"].includes(word()))) {
+      let j = i + 1, cls = false;
+      for (; j < n && src[j] != "\n"; j++) {
+        if (src[j] == "\\") { j++; continue; }
+        if (src[j] == "[") cls = true; else if (src[j] == "]") cls = false;
+        else if (src[j] == "/" && !cls) break;
+      }
+      if (src[j] != "/") throw new Error("unfinished regular expression");
+      j++;
+      while (/[a-z]/.test(src[j] || "")) j++;
+      out += src.slice(i, j); prev = "/"; i = j;
+    } else {
+      out += c; if (c != " " && c != "\t") prev = c; i++;
+    }
+  }
+  trimEnd();
+  return out;
+}
+
+/* Copied from blink's bangle/tools/install.js (cbishopvelti/blink): keep the
+   two in step. installJson is what blink's Android app sends the watch to
+   update BangTurn from its Status page, as it does blink itself. The App
+   Loader publishes it as apps/bangturn/install.json (tools/build-loader.sh).
+
+   What the blink Android app sends the watch to install or update an app
+   (its Status page, "Update the watch app"): {id, version, code, built},
+   where built is when that build was made (Unix seconds, when given),
+   which the Status page shows, and code
+   is lines for Gadgetbridge's com.banglejs.uart.tx, each starting with \x10
+   (echo off, as for the phone's GB() lines). One broadcast carries it all,
+   so Gadgetbridge sends the lines in order, with the watch's flow control.
+   
+
+   Bluetooth loses bytes now and then on the way (an update used to be
+   ~33 kB, and one lost byte meant starting again), so:
+   - The line that sets it up (line 1) is a string with its CRC32, run only
+     if it arrived whole: with a packet missing from the middle of it, what
+     was left could still be JavaScript (it once wrote a blink.info with
+     half its fields gone, and said the update worked). Run that way it
+     marks the update as set up (BU.k), and without the mark no piece is
+     taken and the end does nothing: the watch runs a line as it reads it,
+     so with the start of the line lost, the string's inside would run as
+     it stood. Not set up, the watch says nothing, and the phone, hearing
+     nothing, starts again.
+   - The files go compacted (above), one after another in one spare file,
+     <id>.upd (bangturn.upd), in pieces of PIECE bytes, each a line of its own,
+     `BU.p="<n> <crc> <base64>"`. Base64 has no quotes, brackets or slashes-stars,
+     so a lost byte can't leave the console waiting for the end of a string,
+     bracket or comment (which swallowed every line after it): the line
+     fails on its own. Each piece carries its CRC32 (base 36), which the
+     watch checks before writing it. The line before them, which sets this
+     up, is kept short: if it doesn't arrive, nothing can.
+   - The last line, `BU.e=1`, checks every piece arrived. If so it stops the
+     running app, copies the files out of <id>.upd over the app's own (on
+     the watch, no Bluetooth involved), writes <id>.info and reloads. If not it
+     tells the phone which lines to send again (intent event "updated", ok
+     "false", resend "4,9" as line numbers in code, counting from 0); the
+     phone sends those and the last line again. A watch that hears nothing
+     more for RESEND_WAIT ms deletes <id>.upd and leaves the app as it was.
+   Either way it tells the phone (event "updated", ok "true"/"false",
+   version, and app: the id) and the screen. Nothing it sends or runs on the
+   way can leave the app half-written.
+
+   The answer goes to blink's phone app, which sent it. */
+const PIECE = 384;
+const RESEND_WAIT = 30000;
+function installJson(root, version, built) {
+  root = root || ROOT;
+  const meta = JSON.parse(fs.readFileSync(path.join(root, "metadata.json")));
+  version = version || meta.version;
+  const upd = meta.id + ".upd", name = meta.shortName || meta.name;
+  const files = appFiles(root).map(f => {
+    const bytes = f.evaluate ? installedContent(f) : compact(f.content);
+    if (bytes === undefined) throw new Error(`can't work out what ${f.name} holds once installed`);
+    return { name: f.name, bytes };
+  });
+  // <id>.upd: a byte at 0 makes the file (a write at offset 0 would make it
+  // again, losing what's there), then the files one after another
+  let all = "";
+  const plan = files.map(f => { const off = 1 + all.length; all += f.bytes; return [f.name, off, f.bytes.length, crc32(f.bytes)]; });
+  const lines = [`E.showMessage(${JSON.stringify("Updating " + name + " to " + version + "...")},${JSON.stringify(name)});`, null];
+  const pieces = [];
+  for (let off = 0; off < all.length; off += PIECE) {
+    const bytes = all.substr(off, PIECE);
+    pieces.push(off);
+    lines.push(`BU.p="${pieces.length - 1} ${crc32(bytes).toString(36)} ${Buffer.from(bytes, "latin1").toString("base64")}"`);
+  }
+  // <id>.info as installCode writes it: its last line
+  const infoLine = installCode(root, version).trim().split("\n").pop();
+  const intent = { t: "intent", target: "broadcastreceiver", action: "com.cbishopvelti.blink.WATCH", "package": "com.cbishopvelti.blink" };
+  const tell = "function(x){var m=" + JSON.stringify(intent) + ";m.extra=x;x.app=" + JSON.stringify(meta.id) + ";x.version=" + JSON.stringify(version) + ";" +
+    "Bluetooth.println(\"\");Bluetooth.println(JSON.stringify(m));}";
+  const setup = "(function(){var S=require(\"Storage\");" +
+    "S.list(/^" + meta.id + "\\.upd/).forEach(function(f){S.erase(f);});" +
+    "S.write(" + JSON.stringify(upd) + ",\"!\",0," + (1 + all.length) + ");" +
+    "var B=global.BU={n:" + pieces.length + ",F:" + JSON.stringify(plan) + ",g:{},tell:" + tell + "};" +
+    // a piece: written once, only if it's whole
+    "Object.defineProperty(B,\"p\",{set:function(v){if(!B.k)return;if(B.t){clearTimeout(B.t);B.t=0;}" +
+    "var a=v.split(\" \"),i=parseInt(a[0]);if(!(i>=0&&i<B.n)||B.g[i]||a.length!=3)return;var d=atob(a[2]);" +
+    "if((E.CRC32(d)>>>0).toString(36)!=a[1])return;try{S.write(" + JSON.stringify(upd) + ",d,1+i*" + PIECE + ");B.g[i]=1;}catch(e){}}});" +
+    // the end: install, or ask for what's missing
+    "Object.defineProperty(B,\"e\",{set:function(){if(!B.k){S.erase(" + JSON.stringify(upd) + ");delete global.BU;return;}if(B.t)clearTimeout(B.t);" +
+    "var r=[];for(var i=0;i<B.n;i++)if(!B.g[i])r.push(i+2);" +
+    "var ok=!r.length&&B.F.every(function(f){return (E.CRC32(S.read(" + JSON.stringify(upd) + ",f[1],f[2]))>>>0)==f[3];});" +
+    "function done(){S.erase(" + JSON.stringify(upd) + ");delete global.BU;}" +
+    // Nothing of the running app may run once its files are replaced (its
+    // functions' code would be gone), so stop its UI, timers and watches
+    // first; load() brings everything back.
+    "if(ok){Bangle.setUI();clearInterval();clearTimeout();clearWatch();" +
+    "B.F.forEach(function(f){S.write(f[0],S.read(" + JSON.stringify(upd) + ",f[1],f[2]));});" + infoLine + "done();" +
+    "B.tell({event:\"updated\",ok:\"true\"});E.showMessage(" + JSON.stringify(name + " " + version + " installed") + "," + JSON.stringify(name) + ");setTimeout(load,500);return;}" +
+    "B.tell({event:\"updated\",ok:\"false\",resend:r.join(\",\")});" +
+    "E.showMessage(r.length?\"Some of the update went missing: waiting for it again...\":" + JSON.stringify("Update didn't arrive whole: " + name + " is unchanged. Try again.") + "," + JSON.stringify(name) + ");" +
+    "if(r.length)B.t=setTimeout(function(){done();load();}," + RESEND_WAIT + ");else{done();setTimeout(load,4000);}}});})();";
+  // In single quotes, which leave its many double ones as they are. A
+  // string can't run on past its line, so a lost end can't swallow the
+  // lines after it (a template literal's, or a bracket's, would).
+  const quoted = "'" + setup.replace(/[\\']/g, "\\$&") + "'";
+  lines[1] = "(function(s){if((E.CRC32(s)>>>0)==" + crc32(setup) + "){eval(s);BU.k=1;}})(" + quoted + ");";
+  lines.push("BU.e=1");
+  const out = { id: meta.id, version, code: lines.map(l => "\x10" + l + "\n").join("") };
+  if (built) out.built = built;
+  return out;
+}
+
+module.exports = { appFiles, writeFileCmds, fileCmds, installCode, bundle, compact, installedContent, crc32, installJson, PIECE, RESEND_WAIT };
 
 if (require.main === module) {
   const out = path.resolve(process.argv[2] || path.join(ROOT, "dist/bangturn-install.js"));

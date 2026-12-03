@@ -44,6 +44,16 @@ needed), or download `bangturn-install` from the latest
 Espruino**. It writes the files, adds BangTurn to the launcher and restarts
 the clock. Sending it again updates the app.
 
+**From the blink phone app.** blink's Status page shows the BangTurn on the
+watch and the latest on this repository's App Loader, and updates it over
+Gadgetbridge with no computer. It sends `apps/bangturn/install.json`, which
+`tools/build-loader.sh` makes with `installJson` in `tools/install.js` (a
+copy of blink's `bangle/tools/install.js`: keep the two in step). The files
+go compacted, in checked pieces, into one spare file `bangturn.upd`, and
+only once all of them arrived are they copied over BangTurn's own; pieces
+lost on the way are asked for again. The watch answers blink with intent
+event `updated` (`ok`, `app` "bangturn", `version`).
+
 **Your own App Loader.** Fork [BangleApps](https://github.com/espruino/BangleApps),
 copy these files into `apps/bangturn/`, turn on GitHub Pages for the fork and
 install from `https://<you>.github.io/BangleApps/`.

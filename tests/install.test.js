@@ -64,3 +64,27 @@ test("the Web IDE installer replaces an old install and opens cleanly", async h 
   await h.load("bangturn.app.js");
   assert.eq(h.eval('lines(require("bangturn").status()).time'), "60:00", "app runs");
 });
+
+test("blink's phone update (install.json) installs over a running BangTurn and says so", async h => {
+  await h.load("bangturn.app.js");
+  const json = installer.installJson(undefined, "9.99.1", 1764610000);
+  assert.eq([json.id, json.version, json.built], ["bangturn", "9.99.1", 1764610000]);
+  assert(!/[^\x00-\x7f]/.test(json.code), "ASCII only: Gadgetbridge sends ISO-8859-1");
+  const lines = json.code.split("\n");
+  assert.eq(lines.pop(), "", "ends with a newline");
+  assert(lines.slice(2).every(l => /^\x10BU\.(p="\d+ [0-9a-z]+ [A-Za-z0-9+/=]+"|e=1)$/.test(l)), "pieces and the end");
+  // what the watch says to blink, as Gadgetbridge would pass it on
+  h.tx('global.SENT=[];Bluetooth.println=function(s){if(s)SENT.push(JSON.parse(s));}');
+  h.emu.tx(json.code);
+  assert.eq(h.eval("SENT.map(function(m){return [m.action,m.extra]})"),
+    [["com.cbishopvelti.blink.WATCH", { event: "updated", ok: "true", app: "bangturn", version: "9.99.1" }]]);
+  await h.wait(1500); // it reloads after 500 ms
+  for (const f of installer.appFiles()) {
+    const want = f.evaluate ? installer.installedContent(f) : installer.compact(f.content);
+    assert.eq(h.eval(`require("Storage").read(${JSON.stringify(f.name)})`), want, f.name);
+  }
+  assert.eq(h.eval('require("Storage").list(/^bangturn\\.upd/)'), [], "spare file gone");
+  assert.eq(h.eval('require("Storage").readJSON("bangturn.info",1).version'), "9.99.1", "launcher entry");
+  await h.load("bangturn.app.js");
+  assert.eq(h.eval('lines(require("bangturn").status()).time'), "60:00", "the compacted app runs");
+});
