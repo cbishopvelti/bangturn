@@ -12,6 +12,8 @@
               difference between them
    Swipe right goes back to the clock. The minutes-left widget is hidden.
    - menu:    (idle: Length, Info, Units, GPS log, Use watch GPS; the button goes back)
+              in every menu and the length picker a swipe right goes back,
+              like the back arrow (the only swipe besides the one to the clock)
               during a walk: Resume, -1 min (offset shown), Cancel walk,
               Info (GPS via phone/watch, Watch GPS chip on/off, Phone GPS
               setup check, the apps holding GPS, last fix, battery, GPS log and walks kept); back to the countdown
@@ -105,6 +107,7 @@ var menuShown;
 function menuScroll() { return menuShown && menuShown.scroller ? menuShown.scroller.scroll : undefined; }
 function showMenuAt(menu, scroll) {
   if (scroll !== undefined) menu[""].scroll = scroll;
+  bt.swipeBack(menu[""]); // a swipe right goes back, like the back arrow
   menuShown = E.showMenu(menu);
 }
 
@@ -519,7 +522,7 @@ function showInfo(selected) {
   row("Battery", E.getBattery() + "%");
   var n = speed.routes().length;
   row("GPS log", (bt.getLog() ? "on" : "off") + (n ? ", " + n + (n == 1 ? " walk" : " walks") : ""));
-  E.showMenu(menu);
+  showMenuAt(menu);
   startMenuTimer();
 }
 

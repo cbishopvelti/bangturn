@@ -51,6 +51,13 @@ walks and saves each as a GPX file, for a map or another app. blink, if you
 use it, takes them off the watch by itself and shows them on its share
 pages.
 
+## Menus
+
+In BangTurn's menus (the button menus, Info, Settings > Apps > BangTurn)
+and the length picker, a swipe right goes back one level, the same as the
+back arrow. If you use the Back Swipe app, it leaves BangTurn's menus to
+BangTurn, so one swipe still goes back only once.
+
 ## Leaving the app
 
 The walk keeps running when you leave the app: swipe right or long-press the
