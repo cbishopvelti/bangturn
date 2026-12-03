@@ -14,7 +14,7 @@
    - menu:    (idle: Length, Info, Units, GPS log, Use watch GPS; the button goes back)
               during a walk: Resume, -1 min (offset shown), Cancel walk,
               Info (GPS via phone/watch, Watch GPS chip on/off, Phone GPS
-              setup check, the apps holding GPS, last fix, battery, GPS log size); back to the countdown
+              setup check, the apps holding GPS, last fix, battery, GPS log and walks kept); back to the countdown
               after 10 s with no input
    Keep the startup alert hook at the bottom (see docs/ARCHITECTURE.md). */
 var bt = require("bangturn");
@@ -508,7 +508,8 @@ function showInfo(selected) {
   row("GPS apps", gpsApps());
   row("Last fix", src.fixAge === null ? "none" : ago(src.fixAge));
   row("Battery", E.getBattery() + "%");
-  row("GPS log", bt.getLog() ? Math.round(speed.logSize() / 1024) + " KB" : "off");
+  var n = speed.routes().length;
+  row("GPS log", (bt.getLog() ? "on" : "off") + (n ? ", " + n + (n == 1 ? " walk" : " walks") : ""));
   E.showMenu(menu);
   startMenuTimer();
 }
