@@ -63,7 +63,7 @@ BangTurn, so one swipe still goes back only once.
 The walk keeps running when you leave the app: swipe right or long-press the
 button to go back to the clock. The widget by the battery shows the minutes
 left, and tapping it (with the watch unlocked) opens BangTurn again. If
-BangTurn is open when a walk ends, it goes back to the clock 8 minutes later.
+BangTurn is open when a walk ends, it goes back to the clock 4 minutes later.
 
 If you use the Alarms app: BangTurn's entries are hidden there, but its
 Advanced menu's Disable All and Delete All also switch off or remove the

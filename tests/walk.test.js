@@ -190,21 +190,21 @@ async function endInApp(h) {
   assert.eq(h.eval("screen"), "main", "idle screen");
 }
 
-test("8 min after the countdown ends with the app open, back to the clock (locked)", async h => {
+test("4 min after the countdown ends with the app open, back to the clock (locked)", async h => {
   await record(h);
   await startInApp(h);
   h.tx("Bangle.setLocked(true)");
   await endInApp(h);
-  await h.wait(8 * MIN - 5000);
-  assert.eq(file(h), "bangturn.app.js", "still open just before 8 min");
+  await h.wait(4 * MIN - 5000);
+  assert.eq(file(h), "bangturn.app.js", "still open just before 4 min");
   await h.wait(6000);
-  assert(file(h) != "bangturn.app.js", "back on the clock after 8 min");
+  assert(file(h) != "bangturn.app.js", "back on the clock after 4 min");
   assert(h.eval("Bangle.isLocked()"), "still locked");
   assert.eq(buzzes(h), [], "no buzz");
   assert.eq(state(h), {}, "no walk");
 });
 
-test("8 min after the end, unlocked, from the walk menu: back to the clock", async h => {
+test("4 min after the end, unlocked, from the walk menu: back to the clock", async h => {
   await record(h);
   await startInApp(h);
   h.tx("Bangle.setLocked(false)");
@@ -212,7 +212,7 @@ test("8 min after the end, unlocked, from the walk menu: back to the clock", asy
   await press(h);
   assert.eq(h.eval("screen"), "menu", "walk menu open at the end");
   await endInApp(h);
-  await h.wait(8 * MIN + 1000);
+  await h.wait(4 * MIN + 1000);
   assert(file(h) != "bangturn.app.js", "back on the clock");
 });
 
@@ -225,10 +225,10 @@ test("after the end, the button menu or a new walk keeps the app open", async h 
   await press(h);
   assert.eq(h.eval("screen"), "menu", "idle menu");
   await press(h);
-  await h.wait(8 * MIN + 1000);
+  await h.wait(4 * MIN + 1000);
   assert.eq(file(h), "bangturn.app.js", "button press kept it open");
 
-  // a new walk started within the 8 min isn't closed either
+  // a new walk started within the 4 min isn't closed either
   await h.load("bangturn.app.js");
   h.tx('Bangle.emit("touch",1,{x:88,y:100,type:0})');
   await h.wait(300);
@@ -237,7 +237,7 @@ test("after the end, the button menu or a new walk keeps the app open", async h 
   h.tx('Bangle.emit("touch",1,{x:88,y:100,type:0})');
   await h.wait(300);
   assert(h.eval(`${BT}.isActive()`), "second walk started");
-  await h.wait(8 * MIN);
+  await h.wait(4 * MIN);
   assert.eq(file(h), "bangturn.app.js", "walk running, still open");
 });
 

@@ -34,7 +34,7 @@ var closeTimer;  // pending return to the clock after a walk's countdown ended
    watch's clock this long later (Chris, 2026-11-23), locked or not. Only
    from the idle screen it showed at the end: pressing the button there
    (the idle menu) or tapping to start another walk keeps the app open. */
-var CLOSE_AFTER = 8 * 60000;
+var CLOSE_AFTER = 4 * 60000;
 
 Bangle.loadWidgets();
 // the countdown is on screen, so the minutes-left widget is redundant here
