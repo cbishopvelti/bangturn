@@ -9,3 +9,4 @@
 1.07: GPS log now keeps each walk's route (a point every 15 m, the last 10 walks) instead of the raw GPS fixes, to download as GPX from the App Loader, or for apps such as blink to show. Menus stay where they were scrolled to when a setting is switched
 1.08: Swipe right goes back in the menus and the length picker, like the back arrow
 1.09: The Out and Back speed rows are marked with arrows (→ out, ← back) instead of the words
+1.10: Back to the clock 4 minutes after the countdown ends (was 8)
