@@ -61,6 +61,8 @@ test("the Web IDE installer replaces an old install and opens cleanly", async h 
   const f = installer.appFiles().find(f => f.name == "bangturn.app.js");
   assert.eq(h.eval('require("Storage").read("bangturn.app.js")'), f.content, "new app.js");
   assert(h.eval('require("Storage").readJSON("bangturn.info",1).version') == meta.version, "launcher entry");
+  assert.eq(JSON.parse(h.eval('require("Storage").read("bangturn.info")')).version, meta.version,
+    "bangturn.info is strict JSON, which the App Loader's Update needs");
   await h.load("bangturn.app.js");
   assert.eq(h.eval('lines(require("bangturn").status()).time'), "60:00", "app runs");
 });
@@ -85,6 +87,8 @@ test("blink's phone update (install.json) installs over a running BangTurn and s
   }
   assert.eq(h.eval('require("Storage").list(/^bangturn\\.upd/)'), [], "spare file gone");
   assert.eq(h.eval('require("Storage").readJSON("bangturn.info",1).version'), "9.99.1", "launcher entry");
+  assert.eq(JSON.parse(h.eval('require("Storage").read("bangturn.info")')).version, "9.99.1",
+    "bangturn.info is strict JSON, which the App Loader's Update needs");
   await h.load("bangturn.app.js");
   assert.eq(h.eval('lines(require("bangturn").status()).time'), "60:00", "the compacted app runs");
 });

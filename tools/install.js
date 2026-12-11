@@ -67,7 +67,10 @@ function installCode(root, version) {
   // Spare files a phone update left behind if it was cut off (installJson).
   let out = `require("Storage").list(/^${meta.id}\\.upd/).forEach(function(f){require("Storage").erase(f);});\n`;
   for (const f of files) out += fileCmds(f);
-  out += `require("Storage").writeJSON(${JSON.stringify(infoName)},${JSON.stringify(info)});\n`;
+  // Written as a JSON string, as the App Loader does: Storage.writeJSON on
+  // 2v29 leaves keys unquoted ({id:"bangturn",...}), which the watch reads
+  // back fine but the App Loader's Update/Remove can't parse ("Invalid JSON").
+  out += `require("Storage").write(${JSON.stringify(infoName)},${JSON.stringify(JSON.stringify(info))});\n`;
   return out;
 }
 
