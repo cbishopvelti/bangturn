@@ -452,13 +452,19 @@ function onGPS(f) {
   }
 }
 
+/* Does a saved start `a` belong to the walk that started at `b`? Within a ms: the state of a walk
+   started by BangTurn 1.10 or before has a start with a fraction of a ms,
+   which each save moved a little (see lib.js read()). */
+function same(a, b) { return Math.abs(a - b) < 1; }
+
 /* Start (fresh) or pick up (after an app change or reboot) tracking for the
    walk with state `s` (bangturn.json). */
 function begin(s, fresh) {
   var bt = require("bangturn");
   var f = fresh ? undefined : require("Storage").readJSON(FILE, 1);
-  S = f && f.start === s.start ? f :
+  S = f && same(f.start, s.start) ? f :
     { start: s.start, outKm: 0, outMs: 0, backKm: 0, backMs: 0, bk: false, pk: 0, rej: 0 };
+  S.start = s.start;
   T0 = bt.startTime(s);
   DUR = bt.duration(s);
   dirty = false;
@@ -523,7 +529,7 @@ exports.event = function (type) {
   if (type == "start") {
     stop();
     begin(s, true);
-  } else if (!S || S.start !== s.start) begin(s);
+  } else if (!S || !same(S.start, s.start)) begin(s);
   else {
     T0 = require("bangturn").startTime(s); // "-1 min" moves the turnaround
     if (tracking) armEnd(); // and the end

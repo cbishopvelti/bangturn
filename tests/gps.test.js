@@ -279,6 +279,51 @@ test("tracking carries on in the background when you leave the app", async h => 
   assert.near(s.outKm, 5 * 539 / 3600, 1e-6, "no distance lost either");
 });
 
+/* A real watch's Date.now() has a fraction of a ms (the test clock doesn't),
+   and Espruino's JSON doesn't give such a number back exactly: in 1.10 and
+   before, the walk's start moved a little with each save and read, the
+   tracker took its saved state for another walk's, and the Out speed
+   started again from nothing after an app change or the turnaround. */
+const FRAC = 0.677734375; // one of the starts that moved
+test("a real watch's clock (fractions of a ms): the start is whole and the Out speed survives app changes", async h => {
+  h.emu.clock.t += FRAC;
+  const w = walker(h);
+  await h.load("bangturn.app.js");
+  start(h);
+  const st = h.eval(`${BT}.read().start`);
+  assert.eq(st, Math.round(h.eval("Date.now()") - 0), "the start is a whole ms");
+  w.walk(5, 300);
+  const before = stats(h);
+  for (let i = 0; i < 3; i++) {
+    await h.load(); // to the clock
+    same(stats(h), before, `app change ${i + 1} to the clock: nothing lost`);
+    await h.load("bangturn.app.js");
+    same(stats(h), before, `app change ${i + 1} back: nothing lost`);
+  }
+  h.tx(`${BT}.minusOne()`); // rewrites bangturn.json
+  same(stats(h), before, "-1 min: nothing lost");
+  w.walk(5, 60);
+  assert.eq(stats(h).outMs, 359000);
+});
+
+test("a walk started by 1.10 (a start with a fraction of a ms) carries on after the update", async h => {
+  h.emu.clock.t += FRAC;
+  const w = walker(h);
+  // as 1.10 saved it: the start straight from Date.now()
+  h.tx(`(function(){var s=${BT}.start();s.start=Date.now()-60000;require("Storage").writeJSON("bangturn.json",s)})()`);
+  await h.load(); // boot picks it up
+  w.walk(5, 300);
+  await h.load(); // saved
+  const before = stats(h);
+  // its saved state as 1.10 left it: the start moved by the save (and no
+  // save on this app change, which would put the start right)
+  h.tx(`(function(){var f=require("Storage").readJSON("${FILE}",1);f.start=require("Storage").readJSON("bangturn.json").start+0.0002;require("Storage").writeJSON("${FILE}",f)})()`);
+  h.tx(`E.removeAllListeners("kill")`);
+  await h.load("bangturn.app.js");
+  same(stats(h), before, "the app change kept the speeds");
+  assert.near(speeds(h).out, 5, 0.001);
+});
+
 test("saves about once a minute, not on every fix", async h => {
   const w = walker(h);
   start(h);
