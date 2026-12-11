@@ -170,8 +170,17 @@ function emit(type) {
      turned: true once the turnaround has passed (alarm fired or skipped),
      alert: "turn" while a turnaround alert is waiting to be shown (transient) } */
 
+/* The walk's start is a whole number of ms. A real watch's Date.now() has
+   a fraction of a ms, and Espruino's JSON doesn't give such a number back
+   exactly: each save and read moved it a little, so the speed tracker's
+   saved state (and anything else matched to the walk by its start) no
+   longer matched it, and the Out speed started again from nothing after
+   an app change (BangTurn 1.10 and before). A walk started by one of those
+   is rounded here as it's read. */
 exports.read = function () {
-  return require("Storage").readJSON(FILE, 1) || {};
+  var s = require("Storage").readJSON(FILE, 1) || {};
+  if (s.start !== undefined) s.start = Math.round(s.start);
+  return s;
 };
 
 exports.write = function (s) {
@@ -317,7 +326,7 @@ exports.catchUp = function (now) {
 exports.start = function (at) {
   var now = Date.now();
   if (at === undefined) at = now;
-  var s = { start: at, dur: exports.getMins(), offset: 0, turned: false };
+  var s = { start: Math.round(at), dur: exports.getMins(), offset: 0, turned: false };
   exports.write(s);
   exports.schedule(now, s);
   emit("start");

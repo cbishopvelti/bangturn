@@ -10,3 +10,4 @@
 1.08: Swipe right goes back in the menus and the length picker, like the back arrow
 1.09: The Out and Back speed rows are marked with arrows (→ out, ← back) instead of the words
 1.10: Back to the clock 4 minutes after the countdown ends (was 8)
+1.11: Fix the Out speed starting again from nothing after leaving the app (or at the turnaround or -1 min) during a walk
