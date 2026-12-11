@@ -13,4 +13,4 @@ jobs:
   notify:
     runs-on: ubuntu-latest
     steps:
-      - run: echo "PR #${{ github.event.pull_request.number }} ${{ github.event.action }}, Install page will rebuild the previews"
+      - run: echo "PR ${{ github.event.pull_request.number }} ${{ github.event.action }}, Install page will rebuild the previews"
