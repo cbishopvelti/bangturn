@@ -1,0 +1,16 @@
+name: PR changed
+# Does nothing itself. When it finishes, the "Install page" workflow runs
+# (workflow_run trigger) on main and rebuilds the site with every open PR's
+# preview. This replaces pull_request_target, which GitHub blocks by default
+# in public repositories since 2 December 2026. This run gets a read-only
+# token and no secrets, and never checks out or runs the PR's files.
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, reopened, synchronize, closed]
+permissions: {}
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "PR ${{ github.event.pull_request.number }} ${{ github.event.action }}, Install page will rebuild the previews"

@@ -11,13 +11,15 @@ on:
   schedule:
     - cron: "17 4 * * 1" # weekly, to pick up App Loader and Scheduler updates
   workflow_dispatch:
-  # Rebuild when a PR opens, gets new commits or closes. pull_request_target
-  # runs this file as it is on main, on main's ref, so the github-pages
-  # environment allows the deploy. The PR's files are only copied onto the
-  # page, never run, and PRs from forks get no preview.
-  pull_request_target:
-    branches: [main]
-    types: [opened, reopened, synchronize, closed]
+  # Rebuild when a PR opens, gets new commits or closes: the "PR changed"
+  # workflow runs on the PR and, once it finishes, this runs as it is on
+  # main, on main's ref, so the github-pages environment allows the deploy.
+  # (It used pull_request_target, which GitHub now blocks by default in
+  # public repositories.) The PRs' files are only copied onto the page,
+  # never run, and PRs from forks get no preview.
+  workflow_run:
+    workflows: [PR changed]
+    types: [completed]
   # Test changes to the build itself (build only, no deploy).
   pull_request:
     paths:
@@ -35,7 +37,7 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
-    if: github.event_name != 'pull_request_target' || github.event.pull_request.head.repo.full_name == github.repository
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
     outputs:
       previews: ${{ steps.previews.outputs.list }}
@@ -105,12 +107,18 @@ jobs:
                 `It updates on every push to this PR and goes away when the PR closes. ` +
                 `To go back, install from the main page: ${base}`);
             }
-            const pr = context.payload.pull_request;
-            if (context.eventName === "pull_request_target" && pr && pr.state === "closed") {
+            // Closed PRs: mark their preview comment removed. Looks at the
+            // most recently updated closed PRs, so a missed run catches up.
+            const open = new Set(JSON.parse(process.env.PREVIEWS || "[]").map(p => p.number));
+            const closed = await github.rest.pulls.list({owner, repo, state: "closed",
+              sort: "updated", direction: "desc", per_page: 20});
+            const removed = marker + "\n" +
+              `Install preview removed now that this PR is closed. ` +
+              `Main install page: ${base}`;
+            for (const pr of closed.data) {
+              if (open.has(pr.number)) continue;
               const comments = await github.paginate(github.rest.issues.listComments,
                 {owner, repo, issue_number: pr.number, per_page: 100});
               if (comments.some(c => c.user.type === "Bot" && c.body.includes(marker)))
-                await upsert(pr.number, marker + "\n" +
-                  `Install preview removed now that this PR is closed. ` +
-                  `Main install page: ${base}`);
+                await upsert(pr.number, removed);
             }
