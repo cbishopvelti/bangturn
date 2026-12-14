@@ -74,7 +74,9 @@ change only affects the next walk. `duration(s)` is the walk's length in ms
 | `read()` | The raw state object |
 | `start()` | Starts a walk now, writes the five `sched` entries. Doesn't buzz: the app calls `alerts.started()`. |
 | `minusOne()` | Moves the start 1 minute earlier and reschedules, skipping past events. Past the turnaround: no alarm, `turned` set, phase becomes `"back"`. Past the end: the walk finishes. Returns the new `status()`. |
-| `cancel()` | Clears all BangTurn `sched` entries and the state |
+| `cancel()` | Clears all BangTurn `sched` entries; the state becomes `{undo: <the walk's state>}` |
+| `undo(now?)` | The cancelled walk that `restore()` can bring back, until its end time would have passed (a new walk drops it), or `undefined` |
+| `restore(now?)` | Brings the cancelled walk back (same start, length, offset), reschedules the entries still to come; a turnaround that passed meanwhile is marked `turned` (no late alarm). Returns `true` if there was one |
 | `finish()` | Ends the walk silently (used at the end, and by `minusOne`) |
 | `catchUp(now?)` | Boot code calls it during a walk. `sched` only fires entries dated today, so entries missed while the watch was off across midnight (dated yesterday) are moved to now, a second apart in walk order, and `fire()` handles them as late |
 | `takeAlert()` | Returns the pending alert (`"turn"`) and clears it, or `undefined` |
@@ -96,9 +98,10 @@ anything loaded at the time (the app, the widget, the boot code) can react:
 | `"buzz"` | A countdown buzz fired |
 | `"end"` | Walk reached zero, or `-1 min` pushed it past zero |
 | `"cancel"` | Walk cancelled |
+| `"restore"` | The cancelled walk was brought back (the state is the walk's again) |
 
 Listen with `Bangle.on("bangturn", function(type) {...})`. On `"end"` and
-`"cancel"` the state is already `{}`.
+`"cancel"` no walk is running (`{}`, or `{undo}` after a cancel).
 
 ## Background timing: `sched` entries
 
@@ -238,7 +241,10 @@ How it tracks:
 - The state lives in RAM. It is saved to `bangturn.gps.json` on the `"kill"`
   event (every app change) and at most once a minute, and read back by
   `resume()`. A crash or hard reboot carries on from the last save. The file
-  is tagged with the walk's `start` and erased on `"end"` and `"cancel"`.
+  is tagged with the walk's `start` and erased on `"end"`. On `"cancel"` it
+  and the trail are kept, so `"restore"` carries on from them (`begin()`
+  matches the start); a new walk starts afresh over them. A logged route
+  gets its `# end` line on cancel, and a restored walk's points follow it.
 
 ## Widget: `bangturn.wid.js`
 

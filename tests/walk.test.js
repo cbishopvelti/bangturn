@@ -248,6 +248,7 @@ test("cancelling a walk or opening the app after the end doesn't close it", asyn
   h.tx("Bangle.setLocked(false)");
   await press(h);
   pick(h, "Cancel walk");
+  pick(h, "Yes, cancel");
   await h.wait(8 * MIN + 1000);
   assert.eq(file(h), "bangturn.app.js", "open after cancelling");
 
@@ -272,7 +273,7 @@ test("-1 min from the menu across the turnaround: no alarm, way back rows", asyn
   spyMenu(h);
   await press(h);
   assert.eq(h.eval("screen"), "menu", "button opens the menu");
-  assert.eq(menuItems(h).map(k => k.substr(0, 6)), ["Resume", "-1 min", "Cancel", "Info", "Units:", "Use wa"]);
+  assert.eq(menuItems(h).map(k => k.substr(0, 6)), ["Resume", "-1 min", "Info", "Units:", "Use wa", "Cancel"]);
   pick(h, "-1 min");
   await h.wait(100);
   const st = h.eval(`${BT}.status()`);
@@ -322,15 +323,16 @@ test("cancel from the menu mid-walk stops everything", async h => {
   spyMenu(h);
   await press(h);
   pick(h, "Cancel walk");
+  pick(h, "Yes, cancel");
   await h.wait(200);
-  assert.eq(state(h), {});
+  assert.eq(Object.keys(state(h)), ["undo"], "kept only for Restore walk");
   assert.eq(ids(h), []);
   assert(!gpsOn(h), "GPS off");
-  assert.eq(gpsFile(h), false, "speed file erased");
+  assert(gpsFile(h), "speed file kept for Restore walk");
   assert.eq(speeds(h), { out: null, back: null });
   assert(h.eval("EV").includes("cancel"));
   assert.eq(h.eval("screen"), "main");
-  assert.eq(screen(h), { time: "60:00", rows: ["Tap to start"] });
+  assert.eq(screen(h), { time: "60:00", rows: ["Tap to start", "Button: restore"] });
   assert.eq(widget(h), 0, "widget hidden");
   clearLog(h);
   await h.wait(4500);
@@ -341,6 +343,42 @@ test("cancel from the menu mid-walk stops everything", async h => {
   assert.eq(buzzes(h), [100]);
   assert.eq(ids(h).length, 5);
   assert.eq(speeds(h), { out: null, back: null }, "speeds start from zero");
+});
+
+test("Restore walk after a cancel by mistake: countdown, speeds and buzzes carry on", async h => {
+  await record(h);
+  await startInApp(h);
+  const w = walker(h);
+  w.walk(5, 600);
+  await h.wait(200);
+  const before = speeds(h);
+  jump(h, 45 * MIN - 60000); // the 15 min buzz is a minute away
+  spyMenu(h);
+  h.tx("Bangle.setLocked(false)");
+  await press(h);
+  pick(h, "Cancel walk");
+  pick(h, "Yes, cancel");
+  await h.wait(200);
+  assert(!h.eval(`${BT}.isActive()`));
+  await h.load("bangturn.app.js"); // left and came back
+  spyMenu(h);
+  h.tx("Bangle.setLocked(false)");
+  await press(h);
+  assert.eq(menuItems(h)[0], "Restore walk");
+  clearLog(h);
+  pick(h, "Restore walk");
+  await h.wait(200);
+  assert(h.eval(`${BT}.isActive()`), "running again");
+  assert(h.eval("EV").includes("restore"));
+  assert.eq(buzzes(h), [100], "the start buzz");
+  assert.eq(h.eval("screen"), "main");
+  assert(gpsOn(h), "GPS on again");
+  assert.eq(ids(h), COUNTDOWN.concat(["end"]));
+  assert.near(speeds(h).out, before.out, 0.01, "Out speed kept");
+  assert(widget(h) == 0, "widget hidden in the app");
+  clearLog(h);
+  await h.wait(62000);
+  assert.eq(buzzes(h), [200], "15 min left buzz still comes");
 });
 
 test("reboot on the walk back: walk, speeds and buzzes carry on", async h => {

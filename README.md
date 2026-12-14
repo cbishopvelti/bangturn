@@ -13,7 +13,9 @@ your speed now (speedometer) and the difference between them.
 The way back is measured along the path you walked, with loops and detours
 cut out. A widget shows the
 minutes left in other apps. Press the button during a walk for **Resume**,
-**-1 min** (if you started late) and **Cancel walk**.
+**-1 min** (if you started late) and **Cancel walk** (at the bottom; it asks
+first). A walk cancelled by mistake can be brought back with **Restore walk**
+in the start screen's button menu, until its time would have run out.
 
 ## Settings
 
