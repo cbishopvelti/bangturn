@@ -15,8 +15,8 @@
               in every menu and the length picker a swipe right goes back,
               like the back arrow (the only swipe besides the one to the clock)
               during a walk: Resume, -1 min (offset shown), Info, Units,
-              Use watch GPS, Cancel walk (asks "Cancel walk?" No / Yes first);
-              after a cancel the idle screen says "Button: restore" and the
+              Use watch GPS, Cancel (asks "Cancel walk?" No / Yes first, then
+              goes back to the clock); after a cancel the idle screen says "Button: restore" and the
               idle menu starts with Restore walk, until the cancelled walk's
               time would have run out. Info (GPS via phone/watch, Watch GPS chip on/off, Phone GPS
               setup check, the apps holding GPS, last fix, battery, GPS log and walks kept); back to the countdown
@@ -487,21 +487,22 @@ function showWalkMenu(selected, scroll) {
   unitsItem(menu, showWalkMenu, 3);
   watchGpsItem(menu, showWalkMenu, 4);
   // last, below the settings (off the first screen), and it asks first
-  menu["Cancel walk"] = function () { showCancel(); };
+  menu["Cancel"] = function () { showCancel(); };
   showMenuAt(menu, scroll);
   startMenuTimer();
 }
 
 /* "Cancel walk?": No (first, and what back, the button, a swipe right or
    10 s with no input do) goes back to the walk menu; only "Yes, cancel"
-   cancels. Even then the idle menu can restore the walk (bt.restore). */
+   cancels, and goes back to the watch's clock (Chris, 2026-12-17). Even
+   then the idle menu can restore the walk (bt.restore). */
 function showCancel() {
   stopTimers();
   screen = "menu"; // the 10 s timeout, and closes if the walk ends
   var back = function () { showWalkMenu(5); };
   var menu = { "": { title: "Cancel walk?", back: back } };
   menu["No"] = back;
-  menu["Yes, cancel"] = function () { bt.cancel(); showMain(); };
+  menu["Yes, cancel"] = function () { bt.cancel(); load(); };
   showMenuAt(menu);
   startMenuTimer();
 }

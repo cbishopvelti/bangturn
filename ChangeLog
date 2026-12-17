@@ -11,4 +11,4 @@
 1.09: The Out and Back speed rows are marked with arrows (→ out, ← back) instead of the words
 1.10: Back to the clock 4 minutes after the countdown ends (was 8)
 1.11: Fix the Out speed starting again from nothing after leaving the app (or at the turnaround or -1 min) during a walk
-1.12: Cancel walk asks first and sits at the bottom of the walk menu; a cancelled walk can be brought back with Restore walk in the start screen menu, until its time would have run out
+1.12: Cancel walk is now Cancel at the bottom of the walk menu; it asks first, then goes back to the clock; a cancelled walk can be brought back with Restore walk in the start screen menu, until its time would have run out

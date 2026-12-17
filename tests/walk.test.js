@@ -241,14 +241,17 @@ test("after the end, the button menu or a new walk keeps the app open", async h 
   assert.eq(file(h), "bangturn.app.js", "walk running, still open");
 });
 
-test("cancelling a walk or opening the app after the end doesn't close it", async h => {
+test("cancelling goes to the clock; opening the app after the end doesn't close it", async h => {
   await record(h);
   await startInApp(h);
   spyMenu(h);
   h.tx("Bangle.setLocked(false)");
   await press(h);
-  pick(h, "Cancel walk");
+  pick(h, "Cancel");
   pick(h, "Yes, cancel");
+  assert(await waitFor(h, 'global.__FILE__!="bangturn.app.js"', 4000), "back to the clock after cancelling");
+  // opening the app again stays open
+  await h.load("bangturn.app.js");
   await h.wait(8 * MIN + 1000);
   assert.eq(file(h), "bangturn.app.js", "open after cancelling");
 
@@ -322,15 +325,15 @@ test("cancel from the menu mid-walk stops everything", async h => {
   jump(h, 45 * MIN - 4000); // the 15 min buzz is 4 s away
   spyMenu(h);
   await press(h);
-  pick(h, "Cancel walk");
+  pick(h, "Cancel");
   pick(h, "Yes, cancel");
-  await h.wait(200);
+  assert(await waitFor(h, 'global.__FILE__!="bangturn.app.js"', 4000), "back to the clock");
   assert.eq(Object.keys(state(h)), ["undo"], "kept only for Restore walk");
   assert.eq(ids(h), []);
   assert(!gpsOn(h), "GPS off");
   assert(gpsFile(h), "speed file kept for Restore walk");
   assert.eq(speeds(h), { out: null, back: null });
-  assert(h.eval("EV").includes("cancel"));
+  await h.load("bangturn.app.js");
   assert.eq(h.eval("screen"), "main");
   assert.eq(screen(h), { time: "60:00", rows: ["Tap to start", "Button: restore"] });
   assert.eq(widget(h), 0, "widget hidden");
@@ -356,11 +359,11 @@ test("Restore walk after a cancel by mistake: countdown, speeds and buzzes carry
   spyMenu(h);
   h.tx("Bangle.setLocked(false)");
   await press(h);
-  pick(h, "Cancel walk");
+  pick(h, "Cancel");
   pick(h, "Yes, cancel");
   await h.wait(200);
   assert(!h.eval(`${BT}.isActive()`));
-  await h.load("bangturn.app.js"); // left and came back
+  await h.load("bangturn.app.js"); // back on the clock: opened the app again
   spyMenu(h);
   h.tx("Bangle.setLocked(false)");
   await press(h);

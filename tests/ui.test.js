@@ -444,7 +444,7 @@ test("idle menu returns to the idle screen after 10 s without input", async h =>
   assert(!h.eval(`${BT}.isActive()`), "no walk started");
 });
 
-test("button while running opens the menu: Resume, -1 min, Info, Units, Cancel walk", async h => {
+test("button while running opens the menu: Resume, -1 min, Info, Units, Cancel", async h => {
   h.tx(`${BT}.start(${h.eval("Date.now()") - 5 * MIN})`);
   await h.load("bangturn.app.js");
   spyMenu(h);
@@ -452,7 +452,7 @@ test("button while running opens the menu: Resume, -1 min, Info, Units, Cancel w
   press(h);
   await h.wait(100);
   assert.eq(h.eval("screen"), "menu");
-  assert.eq(menuItems(h), ["Resume", "-1 min", "Info", "Units: kph", "Use watch GPS: yes", "Cancel walk"]);
+  assert.eq(menuItems(h), ["Resume", "-1 min", "Info", "Units: kph", "Use watch GPS: yes", "Cancel"]);
   h.tx('MENU["Resume"]()');
   assert.eq(h.eval("screen"), "main");
   assert.eq(h.eval("MENU"), null, "menu closed");
@@ -467,11 +467,11 @@ test("-1 min shows the offset and stays in the menu", async h => {
   h.tx("showWalkMenu()");
   h.tx('MENU["-1 min"]()');
   assert.eq(h.eval("screen"), "menu");
-  assert.eq(menuItems(h), ["Resume", "-1 min (-1)", "Info", "Units: kph", "Use watch GPS: yes", "Cancel walk"]);
+  assert.eq(menuItems(h), ["Resume", "-1 min (-1)", "Info", "Units: kph", "Use watch GPS: yes", "Cancel"]);
   assert.eq(h.eval('MENU[""].selected'), 1, "keeps -1 min selected");
   h.tx('MENU["-1 min (-1)"]()');
   h.tx('MENU["-1 min (-2)"]()');
-  assert.eq(menuItems(h), ["Resume", "-1 min (-3)", "Info", "Units: kph", "Use watch GPS: yes", "Cancel walk"]);
+  assert.eq(menuItems(h), ["Resume", "-1 min (-3)", "Info", "Units: kph", "Use watch GPS: yes", "Cancel"]);
   assert.eq(h.eval(`${BT}.read().offset`), 3);
   h.tx('MENU["Resume"]()');
   const t = screenText(h);
@@ -501,28 +501,31 @@ test("-1 min past the end returns to the idle screen", async h => {
   assert.eq(screenText(h).rows, ["Tap to start"]);
 });
 
-test("Cancel walk asks first; Yes clears the walk and shows the idle screen", async h => {
+test("Cancel asks first; Yes clears the walk and goes back to the clock", async h => {
   const start = h.eval("Date.now()") - 5 * MIN;
   h.tx(`${BT}.start(${start})`);
   await h.load("bangturn.app.js");
   spyMenu(h);
   h.tx("showWalkMenu()");
-  h.tx('MENU["Cancel walk"]()');
+  h.tx('MENU["Cancel"]()');
   assert.eq(h.eval('MENU[""].title'), "Cancel walk?");
   assert.eq(menuItems(h), ["No", "Yes, cancel"], "No first");
   h.tx('MENU["No"]()');
   assert(h.eval(`${BT}.isActive()`), "No keeps the walk");
   assert.eq(menuItems(h)[0], "Resume", "back in the walk menu");
-  assert.eq(h.eval('MENU[""].selected'), 5, "on Cancel walk");
-  h.tx('MENU["Cancel walk"]()');
+  assert.eq(h.eval('MENU[""].selected'), 5, "on Cancel");
+  h.tx('MENU["Cancel"]()');
   h.tx('MENU[""].back()');
   assert(h.eval(`${BT}.isActive()`), "back keeps the walk");
-  h.tx('MENU["Cancel walk"]()');
+  h.tx('MENU["Cancel"]()');
+  h.tx('global.LOADED=[];global.load=function(f){LOADED.push(f||"clock")}');
   h.tx('MENU["Yes, cancel"]()');
-  assert.eq(h.eval("screen"), "main");
+  assert.eq(h.eval("LOADED"), ["clock"], "back to the clock");
   assert(!h.eval(`${BT}.isActive()`), "cancelled");
   assert.eq(h.eval(`${BT}.read().undo.start`), start, "kept for restore");
   assert.eq(h.eval(`${BT}.getSched()`), []);
+  // opening the app again: the start screen offers the restore
+  h.tx("showMain()");
   assert.eq(screenText(h), { time: "60:00", rows: ["Tap to start", "Button: restore"] });
 });
 
@@ -532,7 +535,7 @@ test("Cancel walk? times out to the countdown without cancelling", async h => {
   spyMenu(h);
   h.tx("MENU_TIMEOUT=1500");
   h.tx("showWalkMenu()");
-  h.tx('MENU["Cancel walk"]()');
+  h.tx('MENU["Cancel"]()');
   await h.wait(2000);
   assert.eq(h.eval("screen"), "main");
   assert(h.eval(`${BT}.isActive()`), "walk still running");
@@ -544,9 +547,10 @@ test("Restore walk in the idle menu brings the cancelled walk back", async h => 
   await h.load("bangturn.app.js");
   spyMenu(h);
   h.tx("showWalkMenu()");
-  h.tx('MENU["Cancel walk"]()');
+  h.tx('MENU["Cancel"]()');
+  h.tx('global.load=function(){}');
   h.tx('MENU["Yes, cancel"]()');
-  h.tx("showIdleMenu()");
+  h.tx("showMain();showIdleMenu()");
   assert.eq(menuItems(h)[0], "Restore walk", "first in the idle menu");
   assert.eq(menuItems(h)[1].substr(0, 7), "Length:");
   h.tx('MENU["Restore walk"]()');
@@ -660,7 +664,7 @@ test("Info: where GPS comes from, whether the watch's chip is on, last fix, batt
   assert.eq(h.eval('MENU[""].selected'), 0);
   // back: the walk menu, on Info
   h.tx('MENU[""].back()');
-  assert.eq(menuItems(h), ["Resume", "-1 min", "Info", "Units: kph", "Use watch GPS: yes", "Cancel walk"]);
+  assert.eq(menuItems(h), ["Resume", "-1 min", "Info", "Units: kph", "Use watch GPS: yes", "Cancel"]);
   assert.eq(h.eval('MENU[""].selected'), 2);
 });
 

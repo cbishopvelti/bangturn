@@ -114,10 +114,10 @@ before a check that needs the watch on your wrist.
 7. **Silent end.** In the last test the 4 buzzes come, then a minute later
    the walk ends with no buzz, the GPS turns off and the widget goes.
 8. **Menu.** During a walk, a button press opens Resume, -1 min, ... and
-   Cancel walk (last, asks first). -1 min shows `(-1)` and the countdown drops a minute. With no input
+   Cancel (last, asks first). -1 min shows `(-1)` and the countdown drops a minute. With no input
    the menu goes back to the countdown after 10 s. If the watch is locked the
-   first press may only wake it. Cancel walk, Yes, cancel returns to the idle screen
-   ("Button: restore") and nothing buzzes afterwards; Restore walk in the
+   first press may only wake it. Cancel, Yes, cancel returns to the clock and nothing
+   buzzes afterwards; the app's start screen says "Button: restore", and Restore walk in the
    button menu brings it back with the same start time.
 9. **Reboot mid-walk.** Start a walk, then hold the button until the watch
    restarts (about 10 s). The widget still shows the minutes left and the app
