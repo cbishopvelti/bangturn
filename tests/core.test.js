@@ -194,8 +194,10 @@ test("cancel clears state, entries and GPS", async h => {
   h.tx(`${BT}.start()`);
   assert(gpsOn(h), "GPS on after start");
   listen(h);
+  const start = h.eval(`${BT}.read().start`);
   h.tx(`${BT}.cancel()`);
-  assert.eq(h.eval(`${BT}.read()`), {});
+  assert.eq(h.eval(`${BT}.read()`), { undo: { start: start, dur: 60, offset: 0, turned: false } }, "kept for restore only");
+  assert(!h.eval(`${BT}.isActive()`));
   assert.eq(h.eval(`${BT}.getSched()`), []);
   assert.eq(h.eval("EV"), ["cancel"]);
   assert(!gpsOn(h), "GPS off after cancel");

@@ -168,7 +168,8 @@ function emit(type) {
      dur: the walk's length in minutes (the setting when it started),
      offset: number of "-1 min" taps (minutes the start was moved earlier),
      turned: true once the turnaround has passed (alarm fired or skipped),
-     alert: "turn" while a turnaround alert is waiting to be shown (transient) } */
+     alert: "turn" while a turnaround alert is waiting to be shown (transient) }
+   After "Cancel walk": { undo: the cancelled walk's state } (see cancel()) */
 
 /* The walk's start is a whole number of ms. A real watch's Date.now() has
    a fraction of a ms, and Espruino's JSON doesn't give such a number back
@@ -333,12 +334,42 @@ exports.start = function (at) {
   return s;
 };
 
-/* Cancel the walk: clears all BangTurn sched entries and the state.
-   Emits "cancel". */
+/* Cancel the walk: clears all BangTurn sched entries, and keeps the walk
+   as the state's `undo` ({ undo: { start, dur, offset, turned } }), so
+   restore() can bring it back (Chris, 2026-12-14: a walk got cancelled by
+   accident). Starting a new walk drops it. Emits "cancel". */
 exports.cancel = function () {
-  exports.write({});
+  var s = exports.read();
+  delete s.alert;
+  exports.write(exports.isActive(s) ? { undo: s } : {});
   exports.clearSched();
   emit("cancel");
+};
+
+/* The cancelled walk that restore() can bring back, or undefined: there
+   is one until its own end time would have passed (or a new walk starts). */
+exports.undo = function (now, s) {
+  if (now === undefined) now = Date.now();
+  var u = (s || exports.read()).undo;
+  if (!u || !exports.isActive(u) || exports.status(now, u).remaining <= 0) return;
+  return u;
+};
+
+/* Bring back the cancelled walk, as if it had never stopped: same start,
+   length and -1 min taps, its wake-ups that are still to come set again.
+   A turnaround that passed while it was cancelled gives no late alarm.
+   The GPS speeds and the trail home carry on from where they were (the
+   speed tracker kept them, see bangturn.speed). Returns true if there was a
+   walk to bring back. Emits "restore". */
+exports.restore = function (now) {
+  if (now === undefined) now = Date.now();
+  var s = exports.undo(now);
+  if (!s) return false;
+  if (exports.status(now, s).phase == "back") s.turned = true;
+  exports.write(s);
+  exports.schedule(now, s);
+  emit("restore");
+  return true;
 };
 
 /* The walk reached its end (or -1 min pushed the end into the past).

@@ -45,8 +45,8 @@ test("walk menu: Units switches the speed rows to mph and back", async h => {
   spyMenu(h);
   h.tx("showWalkMenu()");
   h.tx('MENU["Units: kph"]()');
-  assert.eq(menuItems(h), ["Resume", "-1 min", "Cancel walk", "Info", "Units: mph", "Use watch GPS: yes"]);
-  assert.eq(h.eval('MENU[""].selected'), 4, "stays on Units");
+  assert.eq(menuItems(h), ["Resume", "-1 min", "Info", "Units: mph", "Use watch GPS: yes", "Cancel"]);
+  assert.eq(h.eval('MENU[""].selected'), 3, "stays on Units");
   assert.eq(h.eval(`${BT}.getUnits()`), "mph", "saved");
   assert.eq(rows(h), ["Out 3.2 mph", "Back 3.0 mph"]);
   h.tx("global.SP={out:5.2,back:null}");

@@ -120,10 +120,10 @@ test("menus: Use watch GPS in the idle and walk menus and Settings; Info says no
   assert.eq(h.eval('MENU["Watch GPS"].value'), "not used");
   h.tx(`${BT}.start()`);
   h.tx("showWalkMenu()");
-  assert.eq(menuItems(h), ["Resume", "-1 min", "Cancel walk", "Info", "Units: kph", "Use watch GPS: no"]);
+  assert.eq(menuItems(h), ["Resume", "-1 min", "Info", "Units: kph", "Use watch GPS: no", "Cancel"]);
   h.tx('MENU["Use watch GPS: no"]()');
   assert.eq(h.eval(`${BT}.getWatchGps()`), true);
-  assert.eq(h.eval('MENU[""].selected'), 5);
+  assert.eq(h.eval('MENU[""].selected'), 4);
   h.tx('MENU["Info"]()');
   assert(["ON", "off"].includes(h.eval('MENU["Watch GPS"].value')), "allowed again");
   h.tx(`eval(require("Storage").read("bangturn.settings.js"))(function(){})`);

@@ -51,7 +51,7 @@ test("Info: swipe right goes back one level, to the menu it came from", async h 
   await h.wait(100);
   assert.eq(h.eval("screen"), "menu", "one level only");
   assert.eq(items(h)[0], "Resume");
-  assert.eq(h.eval('MENU[""].selected'), 3, "back on Info");
+  assert.eq(h.eval('MENU[""].selected'), 2, "back on Info");
   swipe(h, 1);
   await h.wait(100);
   assert.eq(h.eval("screen"), "main");

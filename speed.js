@@ -514,14 +514,20 @@ exports.event = function (type) {
     // loaded just now (the walk ended at boot): the saved state has the last fix
     if (!S) S = require("Storage").readJSON(FILE, 1);
     if (S) routeEnd();
-    dirty = false; // nothing to keep
+    // a cancelled walk can be brought back ("restore"): its numbers and
+    // trail are saved and kept, and begin() picks them up again. A new
+    // walk starts afresh over them.
+    var keep = type == "cancel";
+    if (!keep) dirty = false; // nothing to keep
     stop();
     S = undefined;
     H = [];
     N = 0;
     XY = C = undefined;
-    require("Storage").erase(FILE);
-    require("Storage").erase(TRAIL);
+    if (!keep) {
+      require("Storage").erase(FILE);
+      require("Storage").erase(TRAIL);
+    }
     return;
   }
   var s = require("bangturn").read();

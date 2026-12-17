@@ -372,21 +372,32 @@ test("a reboot on the walk back keeps the frozen Out speed", async h => {
   assert.near(v.back, 4, 0.001);
 });
 
-test("cancel turns GPS off and clears the speeds", async h => {
+test("cancel turns GPS off and keeps the speeds for a restore", async h => {
   const w = walker(h);
   start(h);
   w.walk(5, 120);
   await h.load(); // so there is a saved file
   assert(saved(h), "file saved");
+  const kept = stats(h);
   h.tx(`${BT}.cancel()`);
   assert.eq(gpsOn(h), false, "GPS off");
-  assert.eq(saved(h), false, "file removed");
+  assert(saved(h), "file kept");
   assert.eq(speeds(h), { out: null, back: null });
   w.walk(5, 60);
-  assert.eq(stats(h), { outKm: 0, outMs: 0, backKm: 0, backMs: 0, tracking: false }, "fixes after cancel are ignored");
+  assert.eq(stats(h).tracking, false, "fixes after cancel are ignored");
   await h.load();
   assert.eq(gpsOn(h), false, "still off after a reboot");
-  assert.eq(saved(h), false);
+  // restored: the numbers carry on
+  h.tx(`${BT}.restore()`);
+  assert.eq(gpsOn(h), true, "GPS on again");
+  const s = stats(h);
+  same(s, kept, "carried on");
+  assert.eq(s.tracking, true);
+  w.walk(5, 60);
+  assert(stats(h).outKm > kept.outKm, "counting again");
+  // a new walk starts from nothing
+  h.tx(`${BT}.cancel();${BT}.start()`);
+  assert.eq(speeds(h), { out: null, back: null }, "new walk from zero");
 });
 
 test("the end of the walk turns GPS off and clears the speeds", async h => {
