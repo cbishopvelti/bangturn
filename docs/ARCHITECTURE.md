@@ -80,7 +80,7 @@ change only affects the next walk. `duration(s)` is the walk's length in ms
 | `restore(now?)` | Brings the cancelled walk back (same start, length, offset), reschedules the entries still to come; a turnaround that passed meanwhile is marked `turned` (no late alarm). Returns `true` if there was one |
 | `finish()` | Ends the walk silently (used at the end, and by `minusOne`) |
 | `catchUp(now?)` | Boot code calls it during a walk. `sched` only fires entries dated today, so entries missed while the watch was off across midnight (dated yesterday) are moved to now, a second apart in walk order, and `fire()` handles them as late |
-| `backup()` | Boot code calls it during a walk: a timer for the next event, in case another alarm's screen has stopped `sched` (see below) |
+| `backup()` | Sets a timer for the walk's next event, for when `sched` is stopped by another alarm's screen, or has the event late after a time zone change (see below). The boot code calls it during a walk, and the core whenever its `sched` entries change |
 | `takeAlert()` | Returns the pending alert (`"turn"`) and clears it, or `undefined` |
 | `fire(id)` | Called by `sched`; see below. Not for other parts to call. |
 | `schedule()`, `clearSched()`, `getSched()` | Rewrite, clear and list our `sched` entries (used internally and by tests) |
@@ -142,8 +142,9 @@ dropping the rest that have passed. So after a reboot:
 `sched`'s alarm screen (`sched.js`, and Multi Timer's own) clears
 `Bangle.SCHED` when it opens, so no `sched` entry fires until the user
 dismisses it. `backup()`, called by `bangturn.boot.js` on every app load
-during a walk, sets one timer for the walk's next event. If `Bangle.SCHED` is
-set when it runs out, `sched` is working and it does nothing. If not:
+during a walk and whenever our entries change, sets one timer for the walk's
+next event. If `Bangle.SCHED` is set when it runs out, `sched` is working and
+fires the event itself (but see the next section). If not:
 
 - the turnaround fires as usual, leaving the alarm screen. `turnaround()`
   stops `sched` while it shows (the other alarm is overdue, so `sched` would
@@ -153,6 +154,22 @@ set when it runs out, `sched` is working and it does nothing. If not:
   `sched.json` is left alone, as re-arming `sched` would ring the other alarm
   again and `sched.js` writes back its own copy of the list when dismissed.
   `buzzed` in the state stops that copy's entry buzzing a second time.
+
+### When the local time changes during a walk
+
+`sched` entries are in local time, the walk's own times aren't. When the phone
+sets another time zone (Gadgetbridge calls `E.setTimeZone()`), or summer time
+starts or ends:
+
+- local time goes forward: `sched` fires our next entry too early. `fire()`
+  sees that it isn't due for more than 15 s, writes the entries again in the
+  new local time and does nothing else;
+- local time goes back: `sched` would fire late. `backup()`'s timer doesn't
+  depend on local time: if `sched` still has the event 2 s after its time,
+  `backup()` calls `fire()`, which also writes the rest in the new local time.
+
+`entry()` uses the time zone and summer time of now, not of the entry's own
+time, because `sched` counts from the local time now.
 
 ## Startup alert hook (UI and alerts)
 

@@ -404,7 +404,7 @@ test("the end of the walk turns GPS off and clears the speeds", async h => {
   const w = walker(h);
   start(h, 59 * MIN);
   w.walk(5, 120);
-  h.tx(`${BT}.fire("end")`);
+  h.tx(`${BT}.finish()`);
   assert.eq(gpsOn(h), false);
   assert.eq(stats(h).tracking, false);
   assert.eq(saved(h), false);
