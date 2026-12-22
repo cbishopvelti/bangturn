@@ -27,6 +27,8 @@ exports.show = function (mins, done) {
   ];
   var col;       // the wheel being dragged
   var shift = 0; // its drag in px not yet turned into a step
+  var sx, sy;    // how far the finger has moved in this drag, in px
+  var moved;     // rows the wheel has turned in this drag
   var finished = false;
 
   function total() { return cols[0].v * 60 + cols[1].v; }
@@ -62,13 +64,20 @@ exports.show = function (mins, done) {
 
   function pick(x) { return x < R.x + R.w / 2 ? cols[0] : cols[1]; }
 
-  /* Dragging down brings the smaller numbers above into the middle */
+  /* Turn the dragged wheel to n rows from where this drag began */
+  function turnTo(n) { step(col, moved - n); moved = n; }
+
+  /* Dragging down brings the smaller numbers above into the middle.
+     A drag that is more sideways than up or down is a swipe (right is the
+     back arrow), so the wheel goes back to where it was. */
   function onDrag(e) {
     if (finished) return;
-    if (!col) { col = pick(e.x); shift = 0; }
-    shift += e.dy;
-    while (shift > ROW / 2) { step(col, -1); shift -= ROW; }
-    while (shift < -ROW / 2) { step(col, 1); shift += ROW; }
+    if (!col) { col = pick(e.x); sx = sy = moved = 0; }
+    sx += e.dx;
+    sy += e.dy;
+    shift = Math.abs(sx) > Math.abs(sy) ? 0 : sy;
+    turnTo(Math.round(shift / ROW));
+    shift -= moved * ROW;
     if (!e.b) { col = undefined; shift = 0; } // released: snap to the middle
     draw();
   }
@@ -89,8 +98,14 @@ exports.show = function (mins, done) {
     if (done) done(Math.max(1, total()));
   }
 
+  /* Back with the finger still down: that drag was the swipe, not a choice */
+  function back() {
+    if (col && !finished) turnTo(0);
+    finish();
+  }
+
   // a swipe right is the back arrow too (bangturn swipeBack)
-  Bangle.setUI(require("bangturn").swipeBack({ mode: "custom", drag: onDrag, touch: onTouch, btn: finish, back: finish }));
+  Bangle.setUI(require("bangturn").swipeBack({ mode: "custom", drag: onDrag, touch: onTouch, btn: finish, back: back }));
   draw();
   return {
     draw: draw, total: total, cols: cols, finish: finish

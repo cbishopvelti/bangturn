@@ -72,6 +72,55 @@ test("length picker: swipe right is the back arrow (keeps the length)", async h 
   assert.eq(h.eval("global.__FILE__"), "bangturn.app.js", "still in the app");
 });
 
+/* one finger movement as the watch reports it: drags of [dx,dy], then up */
+function stroke(h, x, moves, up) {
+  moves.forEach(m => h.tx(`Bangle.emit("drag",{x:${x},y:90,dx:${m[0]},dy:${m[1]},b:1})`));
+  if (up) h.tx(`Bangle.emit("drag",{x:${x},y:90,dx:0,dy:0,b:0})`);
+}
+
+test("length picker: a swipe right that drifts up or down doesn't change the length", async h => {
+  await h.load("bangturn.app.js");
+  spyMenu(h);
+  // on the hours and on the minutes, drifting down and up; the last ones
+  // start off going straight down, before they turn into a swipe
+  const strokes = [
+    [[20, 5], [30, 8], [30, 8]], [[20, -5], [30, -8], [30, -8]],
+    [[2, 20], [40, 2], [40, 0]], [[2, -20], [40, -2], [40, 0]]
+  ];
+  for (const x of [40, 100]) for (const s of strokes) for (const up of [true, false]) {
+    const what = JSON.stringify([x, s, up ? "finger up first" : "finger still down"]);
+    h.tx("showIdleMenu()");
+    h.tx('MENU["Length: 60 min"]()');
+    stroke(h, x, s, up);
+    swipe(h, 1);
+    await h.wait(100);
+    assert.eq(h.eval("screen"), "main", what);
+    assert.eq(h.eval(`${BT}.getMins()`), 60, what);
+  }
+});
+
+test("length picker: a swipe caught while the wheel is still turning takes the turn back", async h => {
+  h.tx(`global.P=require("bangturn.picker").show(60,function(m){global.GOT=m})`);
+  stroke(h, 130, [[0, -30]], true); // chosen before the swipe: 61
+  stroke(h, 40, [[15, 20]], false);
+  assert.eq(h.eval("P.total()"), 1, "hours wheel turned");
+  swipe(h, 1);
+  assert.eq(h.eval("GOT"), 61, "only the swipe's own turn is undone");
+});
+
+test("length picker: a drag that wanders sideways still turns the wheel, and a tap still steps it", async h => {
+  h.tx(`global.P=require("bangturn.picker").show(60,function(m){global.GOT=m})`);
+  stroke(h, 130, [[5, -20], [10, -20], [5, -20]], true);
+  assert.eq(h.eval("P.total()"), 62);
+  // a tap whose touch comes before the finger-up drag
+  stroke(h, 130, [[0, 0]], false);
+  h.tx('Bangle.emit("touch",2,{x:130,y:150,type:0})');
+  stroke(h, 130, [], true);
+  assert.eq(h.eval("P.total()"), 63);
+  h.tx("P.finish()");
+  assert.eq(h.eval("GOT"), 63);
+});
+
 test("Settings > Apps > BangTurn: swipe right goes back to Settings", async h => {
   spyMenu(h);
   h.tx(`global.BACKS=0;eval(require("Storage").read("bangturn.settings.js"))(function(){BACKS++;E.showMenu()})`);
