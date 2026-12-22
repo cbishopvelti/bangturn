@@ -67,6 +67,9 @@ button to go back to the clock. The widget by the battery shows the minutes
 left, and tapping it (with the watch unlocked) opens BangTurn again. If
 BangTurn is open when a walk ends, it goes back to the clock 4 minutes later.
 
+If another alarm or timer goes off during a walk and you leave it on the
+screen, TURN AROUND still comes on time; the other alarm comes back after it.
+
 If you use the Alarms app: BangTurn's entries are hidden there, but its
 Advanced menu's Disable All and Delete All also switch off or remove the
 entries of a walk that's running.

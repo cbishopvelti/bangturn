@@ -45,7 +45,8 @@ Data files:
   start: 1763580000000, // ms epoch when Start was pressed
   offset: 0,            // number of "-1 min" taps
   turned: false,        // turnaround has passed (alarm fired, or skipped by -1 min)
-  alert: "turn"         // only while a turnaround alert waits for the app to show it
+  alert: "turn",        // only while a turnaround alert waits for the app to show it
+  buzzed: 2700000       // only after backup() gave a countdown buzz: its ms into the walk
 }
 ```
 
@@ -79,6 +80,7 @@ change only affects the next walk. `duration(s)` is the walk's length in ms
 | `restore(now?)` | Brings the cancelled walk back (same start, length, offset), reschedules the entries still to come; a turnaround that passed meanwhile is marked `turned` (no late alarm). Returns `true` if there was one |
 | `finish()` | Ends the walk silently (used at the end, and by `minusOne`) |
 | `catchUp(now?)` | Boot code calls it during a walk. `sched` only fires entries dated today, so entries missed while the watch was off across midnight (dated yesterday) are moved to now, a second apart in walk order, and `fire()` handles them as late |
+| `backup()` | Boot code calls it during a walk: a timer for the next event, in case another alarm's screen has stopped `sched` (see below) |
 | `takeAlert()` | Returns the pending alert (`"turn"`) and clears it, or `undefined` |
 | `fire(id)` | Called by `sched`; see below. Not for other parts to call. |
 | `schedule()`, `clearSched()`, `getSched()` | Rewrite, clear and list our `sched` entries (used internally and by tests) |
@@ -134,6 +136,23 @@ dropping the rest that have passed. So after a reboot:
 - once the walk's hour is up, any entry (or `bangturn.boot.js`, if no
   entry is left for today) finishes the walk silently, rather than leaving
   it at `0:00:00`.
+
+### While another alarm is on the screen
+
+`sched`'s alarm screen (`sched.js`, and Multi Timer's own) clears
+`Bangle.SCHED` when it opens, so no `sched` entry fires until the user
+dismisses it. `backup()`, called by `bangturn.boot.js` on every app load
+during a walk, sets one timer for the walk's next event. If `Bangle.SCHED` is
+set when it runs out, `sched` is working and it does nothing. If not:
+
+- the turnaround fires as usual, leaving the alarm screen. `turnaround()`
+  stops `sched` while it shows (the other alarm is overdue, so `sched` would
+  open it a second later) and reloads it when done: the other alarm then
+  comes back, ringing again, until it is dismissed;
+- a countdown buzz, or the end of the walk, happens behind the alarm screen.
+  `sched.json` is left alone, as re-arming `sched` would ring the other alarm
+  again and `sched.js` writes back its own copy of the list when dismissed.
+  `buzzed` in the state stops that copy's entry buzzing a second time.
 
 ## Startup alert hook (UI and alerts)
 

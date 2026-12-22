@@ -13,3 +13,4 @@
 1.11: Fix the Out speed starting again from nothing after leaving the app (or at the turnaround or -1 min) during a walk
 1.12: Cancel walk is now Cancel at the bottom of the walk menu; it asks first, then goes back to the clock; a cancelled walk can be brought back with Restore walk in the start screen menu, until its time would have run out
 1.13: Fix the way home coming out too short after leaving the app during a walk: up to 5 minutes of the path could be lost
+1.15: Another alarm or timer left on the screen no longer holds up the turnaround, the countdown buzzes or the end of the walk

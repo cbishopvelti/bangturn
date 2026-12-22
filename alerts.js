@@ -54,6 +54,9 @@ var active;
    itself can unlock the watch (a twist or tap read from the vibration).
    The button works locked or not; a tap works once the watch is unlocked.
    Then calls done() once.
+   sched is stopped meanwhile: another alarm that hasn't been dismissed yet
+   is overdue, so sched would open its screen a second into this one. It
+   opens a second after this one is done instead.
    Returns a function that stops the alarm early. */
 exports.turnaround = function (done) {
   if (active) active(); // stop (and complete) any alarm already running
@@ -89,6 +92,7 @@ exports.turnaround = function (done) {
     if (gapTimer) clearTimeout(gapTimer);
     Bangle.removeListener("lock", onLock);
     if (btnWatch) clearWatch(btnWatch);
+    require("sched").reload();
     try { digitalWrite(VIBRATE, 0); } catch (e) {} // cut a buzz mid-way
     Bangle.setUI();
     g.reset().clear();
@@ -97,6 +101,10 @@ exports.turnaround = function (done) {
   }
 
   active = stop;
+  if (Bangle.SCHED) {
+    clearTimeout(Bangle.SCHED);
+    delete Bangle.SCHED;
+  }
   // setUI drops the app's own handlers while the alarm shows; the button is
   // our own watch (one press, then cleared in stop()).
   Bangle.setUI({ mode: "custom", touch: stop });

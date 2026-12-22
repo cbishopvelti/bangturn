@@ -18,6 +18,7 @@
     else {
       bt.catchUp(); // entries missed across midnight while the watch was off
       require("bangturn.speed").resume(s);
+      bt.backup(); // for while another alarm's screen has sched stopped
     }
   }
 })();
