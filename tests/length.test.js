@@ -126,6 +126,21 @@ test("the wheels wrap round and show the total in minutes", async h => {
   assert.eq(h.eval("GOT"), 570);
 });
 
+/* (the top left corner is left out: that is the back arrow) */
+test("a tap on the widget bar leaves the wheels alone", async h => {
+  h.tx('Bangle.loadWidgets();Bangle.drawWidgets()');
+  h.tx(`global.P=require("bangturn.picker").show(90,function(m){})`);
+  await h.wait(500);
+  const top = h.eval("Bangle.appRect.y");
+  assert(top > 0, "there is a widget bar");
+  [[80, 0], [80, top - 1], [130, 10]].forEach(([x, y]) => h.tx(`Bangle.emit("touch",1,{x:${x},y:${y},type:0})`));
+  await h.wait(500);
+  assert.eq(h.eval("[P.cols[0].v,P.cols[1].v]"), [1, 30]);
+  h.tx(`Bangle.emit("touch",2,{x:130,y:${top + 30},type:0})`);
+  await h.wait(500);
+  assert.eq(h.eval("P.cols[1].v"), 29, "a tap above the band still works");
+});
+
 test("swipe left does nothing, before or during a walk (another app uses swipes)", async h => {
   await h.load("bangturn.app.js");
   h.tx('Bangle.emit("swipe",-1,0)');

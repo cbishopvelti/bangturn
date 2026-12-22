@@ -82,9 +82,10 @@ exports.show = function (mins, done) {
     draw();
   }
 
-  /* A tap above the band goes one down, below it one up */
+  /* A tap above the band goes one down, below it one up. A tap on the
+     widget bar is for the widget there, not for a wheel. */
   function onTouch(n, e) {
-    if (finished || !e) return;
+    if (finished || !e || e.y < R.y || e.y > R.y2) return;
     if (e.y < cy - ROW / 2) step(pick(e.x), -1);
     else if (e.y > cy + ROW / 2) step(pick(e.x), 1);
     else return;

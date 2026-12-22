@@ -16,3 +16,4 @@
 1.14: Swiping right to leave the length picker no longer changes the length when the swipe drifts up or down
 1.15: Another alarm or timer left on the screen no longer holds up the turnaround, the countdown buzzes or the end of the walk
 1.16: Phone GPS: fixes with an accuracy of up to 25 m now count (anything worse than 5 m was ignored), so the speeds and the way home keep going where the phone's signal is weaker
+1.18: Tapping another app's widget at the top of the screen while setting the walk length no longer changes it
