@@ -122,6 +122,14 @@ test("a turnaround missed across midnight while the watch was off still shows", 
   expectEntries(h, start, ["back4", "back8", "end"]);
 });
 
+test("entries switched off in the Alarms app (Disable All) don't fire", async h => {
+  h.tx(`${BT}.start(${h.eval("Date.now()") - 29 * MIN})`);
+  h.tx(`(function(s){s.setAlarms(s.getAlarms().map(function(a){a.on=false;return a}))})(require("sched"))`);
+  await h.load(); // leaving the Alarms app
+  await h.wait(2 * MIN);
+  assert.eq(h.eval(`${BT}.read().turned`), false);
+});
+
 test("catch-up leaves entries dated today or later alone", async h => {
   const now = h.eval("Date.now()");
   h.tx(`${BT}.start(${now})`);

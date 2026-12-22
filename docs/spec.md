@@ -95,6 +95,7 @@ On the walk screen:
 - Requires the **Scheduler** (`sched`) app as a dependency in `metadata.json`.
 - If the watch reboots mid-walk, `sched` restores the timer.
 - Another alarm or timer left on the screen doesn't hold up BangTurn's: TURN AROUND shows over it for its 6 s, then the other alarm comes back until it is dismissed. Countdown buzzes come through behind it.
+- If the watch's local time changes during a walk (the phone sets another time zone, or summer time starts or ends), every alert still comes at its time into the walk.
 
 ## Battery
 
