@@ -209,3 +209,15 @@ test("a toggle keeps the menu where it was scrolled to (idle, walk and Settings 
   assert.eq(menuItems(h), ["Length: 60 min", "Units: kph", "GPS log: off", "Use watch GPS: no"]);
   assert.eq(scroll(), at, "Settings");
 });
+
+test("a wrong first fix isn't left in the route", async h => {
+  logOn(h);
+  const w = walker(h);
+  const s = start(h);
+  w.fixAt(-1, 0);
+  w.walk(5, 120);
+  const l = lines(h, "bangturn.r" + s), p = points(h, "bangturn.r" + s);
+  assert.eq(l.filter(x => x[0] == "#").length, 1, "one header");
+  assert.near(p[0][1], 51.5, 0.0001, "starts at the right place");
+  for (let i = 1; i < p.length; i++) assert(metres(p[i - 1], p[i]) < 20, "no leap at point " + i);
+});
