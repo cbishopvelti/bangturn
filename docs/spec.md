@@ -1,6 +1,6 @@
 # BangTurn: turnaround timer for Bangle.js 2
 
-**Status:** describes BangTurn 1.16 (2026-12-22)
+**Status:** kept up to date with the app (reviewed 2026-12-22)
 
 ## Purpose
 
