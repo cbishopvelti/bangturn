@@ -230,6 +230,16 @@ How it tracks:
   implies more than 15 kph since the last good one is a jump and is ignored;
   after 5 jumps in a row tracking restarts from the new position, leaving
   out the gap.
+- A fix with a wrong date is ignored in the same way: one dated before the
+  last good fix, or gaining more than 10 s on the watch's clock (`co` in the
+  state is how far ahead the GPS clock is). Five in a row mean the GPS clock
+  was put right, and tracking restarts by it. Fixes that arrive late don't
+  count as wrong, since they only look behind.
+- A restart with under a minute tracked means GPS began at the wrong place, so
+  what came before is dropped (distances, trail and route) and the walk's
+  origin is the new position. A lone first fix is dropped as soon as the next
+  one is a jump of more than 50 m. Later in the walk a restart keeps the
+  origin.
 - Distance is added in straight steps of at least 10 m, so jitter adds next
   to nothing. Time is the time between good fixes by the GPS clock
   (`fix.time`), so neither the wait for the first fix nor `-1 min` changes
@@ -238,7 +248,7 @@ How it tracks:
   in progress) between samples of the good fixes of the last 20 s (one every
   2 s at most), kept in a short list in RAM. It starts again after an app change.
 - The trail home is a line of points about 10 m apart, from the origin (the
-  first good fix) to where you are, kept as whole metres east and north of
+  first good fix, unless it proves wrong) to where you are, kept as whole metres east and north of
   the origin in an `Int16Array` (room for 64 points to start with, doubling
   to 512; a longer trail is thinned to every other point, and points are
   then twice as far apart). A gap in the fixes is filled with points in a
