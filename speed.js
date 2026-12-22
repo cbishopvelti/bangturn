@@ -86,6 +86,7 @@ var T0;             // effective start of the walk (ms, the watch's clock)
 var DUR;            // the walk's length (ms)
 var tracking = false;
 var dirty = false;  // S has changed since it was saved
+var moved = false;  // ...and so has the trail, which is saved less often
 var saved;          // fix time of the last save
 var trailAt;        // ...and of the last save of the trail
 var endTimer;       // fires just after the walk's end (see armEnd)
@@ -106,12 +107,14 @@ var holdTimer;      // pending: the watch's own GPS comes on unless the phone se
 var rf;             // the walk's route being written (StorageFile)
 var allow = true;   // the Watch GPS setting, read when tracking starts (and on "settings")
 
-/* Save the state. quick: leave the trail's file as it is. */
+/* Save the state. quick: leave the trail's file as it is (and still to be
+   saved, even if no fix comes before the next save). */
 function save(quick) {
-  if (!dirty || !S) return;
-  require("Storage").writeJSON(FILE, S);
+  if (!S) return;
+  if (dirty) require("Storage").writeJSON(FILE, S);
   dirty = false;
-  if (quick === true || !N) return;
+  if (quick === true || !moved || !N) return;
+  moved = false;
   require("Storage").write(TRAIL, E.toString(new Uint8Array(XY.buffer, 0, N * 4)));
   trailAt = S.lt;
 }
@@ -401,8 +404,14 @@ function trail(lat, lon) {
   if (!KX) KX = 1000 * KM_PER_DEG * Math.cos(S.oa * Math.PI / 180);
   var x = px = E.clip(Math.round((lon - S.oo) * KX), -32767, 32767);
   var y = py = E.clip(Math.round((lat - S.oa) * 1000 * KM_PER_DEG), -32767, 32767);
-  if (!N) push(sx = 0, sy = 0); // the origin (the trail's file can be missing after a crash)
-  if (hyp(x - sx, y - sy) >= SCAN) scan(sx = x, sy = y);
+  if (!N) { // the origin (the trail's file can be missing after a crash)
+    push(sx = 0, sy = 0);
+    moved = true;
+  }
+  if (hyp(x - sx, y - sy) >= SCAN) {
+    scan(sx = x, sy = y);
+    moved = true;
+  }
 }
 
 function onGPS(f) {
@@ -467,7 +476,7 @@ function begin(s, fresh) {
   S.start = s.start;
   T0 = bt.startTime(s);
   DUR = bt.duration(s);
-  dirty = false;
+  dirty = moved = false;
   saved = undefined;
   // the trail home, as it was saved; where you are is the last good fix
   H = [];
@@ -518,7 +527,7 @@ exports.event = function (type) {
     // trail are saved and kept, and begin() picks them up again. A new
     // walk starts afresh over them.
     var keep = type == "cancel";
-    if (!keep) dirty = false; // nothing to keep
+    if (!keep) dirty = moved = false; // nothing to keep
     stop();
     S = undefined;
     H = [];

@@ -151,6 +151,20 @@ test("the trail survives leaving the app and a reboot", async h => {
   assert.near(home(h), 300, 8, "and carries on from there");
 });
 
+test("leaving the app straight after a once-a-minute save keeps the whole trail", async h => {
+  const w = walker(h);
+  start(h);
+  w.walk(5, 151); // the trail is saved a minute in, and not again for 5 min
+  w.walk(5, 90, { east: true }); // the last of these fixes, 4 min in, saves the rest
+  const before = home(h), n = h.eval(`${SP}.trail().n`);
+  assert.near(before, 240 / 3.6 * 5, 5);
+  await h.load(); // no fix since that save
+  assert.eq(h.eval(`${SP}.trail().n`), n, "no points lost");
+  assert.near(home(h), before, 1, "not cut short across the corner");
+  go(w, 50, { east: true });
+  assert.near(home(h), before + 50, 5, "and carries on from there");
+});
+
 test("a long trail is thinned, and still leads home", async h => {
   const w = walker(h);
   start(h);
