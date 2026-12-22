@@ -15,3 +15,4 @@
 1.13: Fix the way home coming out too short after leaving the app during a walk: up to 5 minutes of the path could be lost
 1.14: Swiping right to leave the length picker no longer changes the length when the swipe drifts up or down
 1.15: Another alarm or timer left on the screen no longer holds up the turnaround, the countdown buzzes or the end of the walk
+1.16: Phone GPS: fixes with an accuracy of up to 25 m now count (anything worse than 5 m was ignored), so the speeds and the way home keep going where the phone's signal is weaker
