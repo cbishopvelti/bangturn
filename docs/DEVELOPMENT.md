@@ -28,6 +28,9 @@ PR commits on top of main's `0.01.32`), so the App Loader offers it as an
 update, and main's next build after the merge as an update again. To go back
 without merging, open the main page and press reinstall on BangTurn. Previews
 rebuild on every push to the PR or to main and disappear when the PR closes.
+They are built with main's `tools/`, and a PR's files are only read, never
+run, so a PR's changes to `tools/` don't show in its own preview. A PR that
+can't be built (the Install page run's log says why) gets no preview.
 
 **App Loader from files.** Download this repository (Code, then Download ZIP)
 and unzip it. Open the [App Loader](https://banglejs.com/apps/) in Chrome or
