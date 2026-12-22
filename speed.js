@@ -239,13 +239,13 @@ function routeOpen(fresh) {
     var old = exports.routes();
     while (old.length >= ROUTES_MAX) st.open(old.shift(), "r").erase();
     if (st.getFree() < ROUTE_FREE) return; // no room: no route, rather than a full watch
+    S.ra = S.ro = undefined;
   } else if (!st.open(name, "r").getLength()) return; // carrying on: only a walk that was logging
   if (fresh) return routeNew();
   rf = st.open(name, "a");
 }
 /* An empty route file for this walk, over any it has */
 function routeNew() {
-  S.ra = S.ro = undefined;
   rf = require("Storage").open(ROUTE + S.start, "w");
   rf.write("# bangturn route 1 start=" + S.start + " dur=" + DUR + "\n");
 }
@@ -303,6 +303,7 @@ function restart(f, t, gt, first) {
   if (first) {
     S.outKm = S.outMs = S.backKm = S.backMs = 0;
     S.oa = undefined; // trail() starts a new trail here
+    S.ra = S.ro = undefined;
     if (rf) routeNew();
   }
   S.la = f.lat;
