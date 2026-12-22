@@ -23,8 +23,8 @@ this repository gets its own install page at
 `cbishopvelti.github.io/bangturn/pr-<number>/` (for example
 [pr-33](https://cbishopvelti.github.io/bangturn/pr-33/)), with a yellow banner
 saying which PR it is. A bot comment on the PR links to it and is kept up to
-date. The preview's version is main's plus a fourth number (`0.01.32.3` is
-PR commits on top of main's `0.01.32`), so the App Loader offers it as an
+date. The preview's version is main's plus a fourth number (`1.16.90.3` is
+three PR commits on top of main's `1.16.90`), so the App Loader offers it as an
 update, and main's next build after the merge as an update again. To go back
 without merging, open the main page and press reinstall on BangTurn. Previews
 rebuild on every push to the PR or to main and disappear when the PR closes.
@@ -85,7 +85,8 @@ before a check that needs the watch on your wrist.
 1. **Install.** BangTurn is in the launcher with its icon. Opening it shows
    the time of day with seconds, `60:00` and "Tap to start". No widget on
    the clock while idle.
-2. **Start.** Press the button on the idle screen: a menu opens (Length) and nothing buzzes; press it again and you're back on the idle
+2. **Start.** Press the button on the idle screen: a menu opens (Length, Info, Units, GPS log, Use
+   watch GPS) and nothing buzzes; press it again and you're back on the idle
    screen with no walk. Then tap the screen: one short buzz and the countdown
    runs, with the time of day and, under it, "Start" and the start time (HH:MM:SS) above it.
    While the watch is locked the seconds of the countdown, the time of day
@@ -105,16 +106,16 @@ before a check that needs the watch on your wrist.
    let the watch lock. When the alarm starts (strong long buzzes, lit screen,
    TURN AROUND), press the button once. The alarm stops at once and the
    countdown shows the Back speed row. The press must not open the menu.
-4. **Other ways the alarm stops.** Repeat and raise your wrist instead (stops
-   when the watch unlocks), then repeat with the watch unlocked and tap the
+4. **Other ways the alarm stops.** Repeat with the watch unlocked and tap the
    screen. Repeat once more and leave it: it stops by itself after 6 s and
-   doesn't come back.
+   doesn't come back. Raising your wrist (or the buzz itself) may unlock the
+   watch, which on its own must not stop the alarm.
 5. **Quiet Mode.** Set Settings, Quiet Mode to Silent and rerun the alarm and a
    countdown test: they still buzz.
-6. **Countdown buzzes.** Run the four countdown tests on your wrist with the
-   watch on the clock. You can count 1, 2, 3 and 4 buzzes without looking, and
+6. **Countdown buzzes.** Run the three countdown tests on your wrist with the
+   watch on the clock. You can count 1, 2 and 3 buzzes without looking, and
    they feel different from the alarm.
-7. **Silent end.** In the last test the 4 buzzes come, then a minute later
+7. **Silent end.** In the last test the 3 buzzes come, then 3.75 minutes later
    the walk ends with no buzz, the GPS turns off and the widget goes.
 8. **Menu.** During a walk, a button press opens Resume, -1 min, ... and
    Cancel (last, asks first). -1 min shows `(-1)` and the countdown drops a minute. With no input

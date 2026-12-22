@@ -69,6 +69,7 @@ BangTurn is open when a walk ends, it goes back to the clock 4 minutes later.
 
 If another alarm or timer goes off during a walk and you leave it on the
 screen, TURN AROUND still comes on time; the other alarm comes back after it.
+Alerts also stay on time if the watch's time zone changes during a walk.
 
 If you use the Alarms app: BangTurn's entries are hidden there, but its
 Advanced menu's Disable All and Delete All also switch off or remove the

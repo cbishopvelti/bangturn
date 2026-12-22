@@ -108,7 +108,7 @@ test("poor HDOP fixes are ignored", async h => {
   const before = stats(h);
   // 20 s of bad fixes drifting 25 m away: slow enough (4.5 kph) to pass as
   // walking, so only the HDOP can rule them out
-  for (let i = 1; i <= 20; i++) { w.skip(1); w.fixAt(0, 0.00125 * i, { hdop: 5.1 }); }
+  for (let i = 1; i <= 20; i++) { await w.gap(1); w.fixAt(0, 0.00125 * i, { hdop: 5.1 }); }
   assert.eq(stats(h), before, "nothing counted from HDOP 5.1 fixes");
   w.fix({ hdop: 5 }); // good again, still at the same place
   const after = stats(h);
@@ -129,7 +129,7 @@ test("phone fixes: hdop is the accuracy in metres, good up to 25 m", async h => 
   assert.near(before.outKm, 5 * 120 / 3600, 1e-6, "distance");
   assert.near(speeds(h).out, 5, 0.001);
   // slow enough to pass as walking, so only the accuracy can rule them out
-  for (let i = 1; i <= 20; i++) { w.skip(1); w.fixAt(0, 0.00125 * i, phone(25.1)); }
+  for (let i = 1; i <= 20; i++) { await w.gap(1); w.fixAt(0, 0.00125 * i, phone(25.1)); }
   assert.eq(stats(h), before, "nothing counted from fixes worse than 25 m");
   // the watch's own GPS taking over goes by its HDOP again
   w.skip(1); w.fix({ hdop: 12.5 });
@@ -180,6 +180,128 @@ test("after repeated jumps tracking restarts from the new place", async h => {
   assert.near(speeds(h).out, 5, 0.001);
 });
 
+const home = h => h.eval(`${SP}.get().home`) * 1000; // m
+
+test("a wrong first fix isn't kept as the start of the walk", async h => {
+  const w = walker(h);
+  start(h);
+  w.fixAt(-1, 0); // the first fix: 1 km from where you are
+  w.walk(5, 600);
+  assert.near(home(h), 5 / 3.6 * 599, 3, "the way home starts at the first right fix");
+  const s = stats(h);
+  assert.eq(s.outMs, 599000, "and so does the time");
+  assert.near(s.outKm, 5 * 599 / 3600, 1e-6);
+});
+
+test("a wrong first fix 100 m off with slow GPS: not taken for walking", async h => {
+  const w = walker(h);
+  start(h);
+  w.fixAt(0, 0.1);
+  w.walk(5, 600, { step: 10 }); // 100 m would pass for 30 s of walking
+  assert.near(home(h), 5 / 3.6 * 590, 3);
+  assert.near(speeds(h).out, 5, 0.001);
+});
+
+test("several wrong fixes at the start are dropped too", async h => {
+  const w = walker(h);
+  start(h);
+  w.move(-1);
+  w.walk(0, 45); // 45 s standing at the wrong place
+  w.move(1);
+  w.walk(5, 600);
+  assert.near(home(h), 5 / 3.6 * 595, 3, "from the fifth right fix");
+  assert.eq(stats(h).outMs, 595000, "the wrong place's time is gone");
+  assert.near(speeds(h).out, 5, 0.001);
+});
+
+test("a wrong start dropped after an app change: the new one is saved", async h => {
+  const w = walker(h);
+  start(h);
+  w.fixAt(-1, 0);
+  await h.load(); // saves the wrong start, and its trail
+  w.walk(5, 150);
+  h.tx(`E.removeAllListeners("kill")`); // a crash: only the regular save is left
+  await h.load();
+  const file = saved(h);
+  assert.near(file.oa, 51.5, 0.0001, "the right start is saved");
+  assert.near(home(h), 5 / 3.6 * (file.outMs / 1000), 3, "with a trail to match");
+});
+
+test("wrong fixes later in the walk don't move its start", async h => {
+  const w = walker(h);
+  start(h);
+  w.walk(5, 300);
+  w.move(0, 1);
+  w.walk(0, 10); // 10 s at a place 1 km to the side
+  w.move(0, -1);
+  w.walk(5, 300);
+  assert.near(home(h), 5 / 3.6 * 599, 12, "the detour is cut out once back on the path");
+  assert.near(speeds(h).out, 5, 0.1);
+});
+
+test("one fix dated in the future changes nothing", async h => {
+  const w = walker(h);
+  start(h);
+  w.walk(5, 300);
+  const before = stats(h);
+  w.t += 3600000; w.fix(); w.t -= 3600000; // an hour ahead
+  assert.eq(stats(h), before, "it isn't an hour of walking");
+  w.walk(5, 300);
+  const s = stats(h);
+  assert.eq(s.outMs, 599000, "the next fixes count at once");
+  assert.near(s.outKm, 5 * 599 / 3600, 1e-6);
+  assert.near(h.eval(`${SP}.get().now`), 5, 0.1, "speed now");
+});
+
+test("a first fix dated in the future: tracking starts within five fixes", async h => {
+  const w = walker(h);
+  start(h);
+  w.t += 3600000; w.fix(); w.t -= 3600000;
+  w.walk(5, 300);
+  assert.eq(stats(h).outMs, 295000);
+  assert.near(speeds(h).out, 5, 0.001);
+  assert.near(home(h), 5 / 3.6 * 295, 3);
+});
+
+test("the GPS clock being put right, either way, leaves out only five fixes", async h => {
+  const w = walker(h);
+  start(h);
+  w.walk(5, 300);
+  for (const by of [-3600000, 7200000]) {
+    const before = stats(h).outMs;
+    w.t += by;
+    w.walk(5, 300);
+    assert.eq(stats(h).outMs, before + 295000, "by " + by);
+  }
+  assert.near(speeds(h).out, 5, 0.001);
+  assert.near(home(h), 5 / 3.6 * 899, 5, "the start of the walk stays");
+});
+
+test("fixes that arrive late, all at once, still count", async h => {
+  const w = walker(h);
+  start(h);
+  w.walk(5, 120);
+  await h.wait(60000); // the phone holds a minute of fixes back
+  w.walk(5, 60);
+  assert.eq(stats(h).outMs, 179000);
+  w.walk(5, 60); // and then is on time again
+  assert.eq(stats(h).outMs, 239000);
+  assert.near(speeds(h).out, 5, 0.001);
+});
+
+test("a fix sent twice, or out of order, is ignored", async h => {
+  const w = walker(h);
+  start(h);
+  w.walk(5, 60);
+  for (let i = 0; i < 8; i++) {
+    w.fix(); // the same time again
+    w.t -= 2000; w.fix(); w.t += 2000; // and one from 2 s before
+    w.walk(5, 5);
+  }
+  assert.eq(stats(h).outMs, 99000);
+  assert.near(stats(h).outKm, 5 * 99 / 3600, 1e-6);
+});
+
 test("standing still: wandering fixes add next to nothing, time still counts", async h => {
   const w = walker(h);
   start(h);
@@ -206,7 +328,7 @@ test("a lost signal is bridged in a straight line", async h => {
   start(h);
   w.walk(5, 300);
   const before = stats(h);
-  w.skip(120); w.move(0.15);     // two minutes with no fix, 150 m further on
+  await w.gap(120); w.move(0.15); // two minutes with no fix, 150 m further on
   w.fix();
   const s = stats(h);
   assert.eq(s.outMs, before.outMs + 120000);
@@ -368,7 +490,8 @@ test("a crash or hard reboot picks up from the last save", async h => {
   await h.load();
   assert.eq(gpsOn(h), true, "GPS back on after the reboot");
   assert.eq(stats(h).outMs, 120000, "restored from the save");
-  w.skip(20); w.move(5 * 20 / 3600); // 20 s to boot and get a fix, still walking
+  await w.gap(20); w.move(5 * 20 / 3600); // 20 s to boot and get a fix, still walking
+  await h.wait(30000); // the 30 s walked since that save, which took the watch no time
   w.walk(5, 130);
   const s = stats(h);
   assert.eq(s.outMs, 299000, "the gap is bridged from the saved position");
@@ -423,7 +546,7 @@ test("the end of the walk turns GPS off and clears the speeds", async h => {
   const w = walker(h);
   start(h, 59 * MIN);
   w.walk(5, 120);
-  h.tx(`${BT}.fire("end")`);
+  h.tx(`${BT}.finish()`);
   assert.eq(gpsOn(h), false);
   assert.eq(stats(h).tracking, false);
   assert.eq(saved(h), false);

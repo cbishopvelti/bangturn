@@ -261,6 +261,7 @@ function writeSched(entries) {
   var alarms = sched.getAlarms().filter(function (a) { return !isOurs(a); });
   sched.setAlarms(alarms.concat(entries));
   sched.reload();
+  exports.backup();
 }
 
 exports.clearSched = function () {
@@ -269,17 +270,21 @@ exports.clearSched = function () {
 
 /* Build a sched alarm entry that fires at absolute time `at`. We use plain
    alarms with an explicit date rather than sched timers, so the time is
-   absolute and survives reboots and -1 min rescheduling. */
+   absolute and survives reboots and -1 min rescheduling.
+   sched works in local time, and counts down from the local time now. So the
+   entry is in the time zone (and summer time) of now, even if the clocks
+   change before `at`. If they change after it's written, backup() and fire()
+   put it right. */
 function entry(id, at) {
-  var d = new Date(at);
+  var local = Math.round(at) - new Date().getTimezoneOffset() * MIN;
   return {
     id: APPID + "." + id,
     appid: APPID,
     on: true,
     hidden: true, // keep out of the Alarms app list
     del: true,
-    t: d.getHours() * 3600000 + d.getMinutes() * 60000 + d.getSeconds() * 1000 + d.getMilliseconds(),
-    date: d.toLocalISOString().substr(0, 10),
+    t: local % 86400000,
+    date: new Date(local).toISOString().substr(0, 10),
     dow: 127,
     last: 0,
     js: 'require("bangturn").fire("' + id + '")'
@@ -321,41 +326,60 @@ exports.catchUp = function (now) {
   if (moved) writeSched(list);
 };
 
-/* An alarm screen (sched.js, also Multi Timer's) clears Bangle.SCHED when it
-   opens, so nothing in sched fires until the user dismisses it: another
-   alarm left on the screen held up the turnaround for as long. So every app
-   that loads during a walk also gets a timer of ours for the walk's next
-   event, which does nothing if sched is running (it has the event then).
-   Called by the boot code during a walk.
-   The turnaround fires as usual (it leaves the alarm screen; the alarm comes
-   back after it, see bangturn.alerts). The rest happens in place and leaves
-   sched.json alone: rearming sched would ring the other alarm again, and
-   sched.js writes back its own older copy of the list when it is dismissed.
-   Our entries left in it fire then, and fire() drops them. */
+/* A timer of ours for the walk's next event, for when sched doesn't fire it
+   on time. Set again whenever our entries change, and called by the boot code
+   during a walk, so there is one in every app. It is only used if:
+   - sched is stopped. An alarm screen (sched.js, also Multi Timer's) clears
+     Bangle.SCHED when it opens, so nothing in sched fires until the user
+     dismisses it: another alarm left on the screen held up the turnaround for
+     as long.
+     The turnaround fires as usual (it leaves the alarm screen; the alarm comes
+     back after it, see bangturn.alerts). The rest happens in place and leaves
+     sched.json alone: rearming sched would ring the other alarm again, and
+     sched.js writes back its own older copy of the list when it is dismissed.
+     Our entries left in it fire then, and fire() drops them.
+   - sched is running but hasn't fired the event GRACE after its time: the
+     watch's local time went back (a time zone further west, or the end of
+     summer time), so sched has the event later. It fires as usual then, and
+     fire() writes the rest in the new local time. */
+var GRACE = 2000; // sched can be up to a second late
+var timer;
 exports.backup = function () {
+  if (timer) clearTimeout(timer);
+  timer = undefined;
   var s = exports.read();
   if (!exports.isActive(s)) return;
   // the first event still in sched, so one that came due while the alarm
-  // screen was loading isn't missed
-  var ids = exports.getSched().map(function (a) { return a.id; });
+  // screen was loading isn't missed (the Alarms app's Disable All leaves ours
+  // in sched, off)
+  var ids = exports.getSched().filter(function (a) { return a.on; })
+    .map(function (a) { return a.id; });
   var e = events(exports.duration(s)).filter(function (e) {
     return ids.indexOf(APPID + "." + e[0]) >= 0 && !(e[1] <= s.buzzed);
   })[0];
   if (!e) return;
-  setTimeout(function () {
-    s = exports.read();
-    if (Bangle.SCHED || !exports.isActive(s)) return;
-    if (e[0] == "turn") return exports.fire("turn");
-    if (e[0] == "end") {
-      exports.write({});
-      return emit("end");
-    }
-    buzz(e[0], s);
-    s.buzzed = e[1];
-    exports.write(s);
-    exports.backup();
-  }, Math.max(1000, exports.startTime(s) + e[1] - Date.now()));
+  timer = setTimeout(check, Math.max(1000, -lateBy(e[0], s)), e[0]);
 };
+// backup()'s timer for event `id` (not a closure: that takes more memory)
+function check(id) {
+  timer = undefined;
+  var s = exports.read();
+  if (!exports.isActive(s)) return;
+  var wait = (Bangle.SCHED ? GRACE : 0) - lateBy(id, s);
+  if (wait > 0) {
+    timer = setTimeout(check, wait, id);
+    return;
+  }
+  if (Bangle.SCHED || id == "turn") return exports.fire(id);
+  if (id == "end") {
+    exports.write({});
+    return emit("end");
+  }
+  buzz(id, s);
+  s.buzzed = event(id, s)[1];
+  exports.write(s);
+  exports.backup();
+}
 
 /* ---------- actions ---------- */
 
@@ -441,8 +465,10 @@ exports.minusOne = function (now) {
   return exports.status(now, s);
 };
 
-/* Called by sched (the entries' `js`) when an event is due. Removes the
-   fired entry, then:
+/* Called by sched (the entries' `js`) when an event is due. If it isn't due
+   yet, the watch's local time went forward (a time zone further east, or
+   summer time started): the entries are written again in the new local time,
+   and nothing else happens. Otherwise removes the fired entry, then:
    - "turn": marks the walk turned, flags the alert and loads the app, which
      shows it via require("bangturn.alerts").turnaround(). Emits "turn".
    - "back2".."back8": require("bangturn.alerts").countdown(n) in place,
@@ -454,6 +480,7 @@ exports.fire = function (id) {
   var s = exports.read();
   // drop this entry (and any other already-past ones) and re-arm sched
   if (!exports.isActive(s)) return exports.clearSched();
+  if (lateBy(id, s) < -EARLY) return exports.schedule(undefined, s);
   // "end", or any entry that fires once the walk's hour is up (the watch
   // was off or busy past the end): finish silently, no late alarm or buzz
   if (id == "end" || exports.status(undefined, s).remaining <= 0) return exports.finish();
@@ -481,9 +508,18 @@ function buzz(id, s) {
    alarm still shows when late. */
 var LATE = MIN;
 function skip(id, s) {
-  var e = events(exports.duration(s)).filter(function (e) { return e[0] == id; })[0];
-  if (!e || e[1] <= s.buzzed) return true;
-  return Date.now() - (exports.startTime(s) + e[1]) > LATE;
+  return event(id, s)[1] <= s.buzzed || lateBy(id, s) > LATE;
+}
+
+/* An event this much before its time isn't due: sched.js (an alarm screen)
+   takes entries up to 10 s early, a time zone is at least 15 min off. */
+var EARLY = 15000;
+function event(id, s) {
+  return events(exports.duration(s)).filter(function (e) { return e[0] == id; })[0];
+}
+/* ms since event `id` was due (negative before it) */
+function lateBy(id, s) {
+  return Date.now() - (exports.startTime(s) + event(id, s)[1]);
 }
 
 /* For the app at startup: returns the pending alert ("turn") and clears it,

@@ -149,6 +149,53 @@ test("a new walk erases the oldest beyond 10 routes", async h => {
   assert(points(h, r[9]).length >= 1);
 });
 
+/* Fill the watch's storage up to `free` bytes, `trash` of the rest being deleted files */
+function fill(h, free, trash) {
+  h.tx(`(function(s){
+if(${trash}){s.write("junk","x",0,${trash});s.erase("junk")}
+s.write("fill","x",0,s.getFree()-${free})})(require("Storage"))`.replace(/\n/g, ""));
+  const u = h.eval('require("Storage").getStats()');
+  assert(u.freeBytes <= free, "filled: " + u.freeBytes);
+  assert(u.trashBytes >= trash, "deleted: " + u.trashBytes);
+}
+
+test("full storage: no route", async h => {
+  logOn(h);
+  fill(h, 30000, 0);
+  start(h);
+  assert.eq(routes(h), []);
+  assert.eq(h.eval(`${BT}.isActive()`), true, "the walk itself is on");
+});
+
+test("storage full of deleted files: the route is kept, through the firmware's clear-out", async h => {
+  logOn(h);
+  fill(h, 40000, 200000); // less than the 40 KB block a new StorageFile takes
+  h.tx("E.getBattery=function(){return 50}"); // the emulator's is 0
+  const w = walker(h);
+  const s = start(h);
+  const name = "bangturn.r" + s;
+  assert.eq(routes(h), [name]);
+  w.walk(5, 600);
+  assert(h.eval('require("Storage").getFree()') > 100000, "the deleted files were cleared out");
+  await h.load();
+  w.walk(5, 60);
+  const p = points(h, name);
+  assert(p.length >= 50, p.length + " points for 917 m");
+  for (let i = 1; i < p.length; i++) assert(metres(p[i - 1], p[i]) < 18, "no gaps");
+});
+
+test("deleted files don't count below 10% battery: the firmware won't clear them out", async h => {
+  logOn(h);
+  fill(h, 30000, 200000);
+  h.tx("E.getBattery=function(){return 9}");
+  start(h);
+  assert.eq(routes(h), []);
+  h.tx(`${BT}.cancel()`);
+  h.tx("E.getBattery=function(){return 10}");
+  start(h);
+  assert.eq(routes(h).length, 1);
+});
+
 test("idle menu and Settings: GPS log switches with a tap; Info shows the walks kept", async h => {
   await h.load("bangturn.app.js");
   spyMenu(h);
@@ -208,4 +255,16 @@ test("a toggle keeps the menu where it was scrolled to (idle, walk and Settings 
   h.tx('MENU["GPS log: on"]()');
   assert.eq(menuItems(h), ["Length: 60 min", "Units: kph", "GPS log: off", "Use watch GPS: no"]);
   assert.eq(scroll(), at, "Settings");
+});
+
+test("a wrong first fix isn't left in the route", async h => {
+  logOn(h);
+  const w = walker(h);
+  const s = start(h);
+  w.fixAt(-1, 0);
+  w.walk(5, 120);
+  const l = lines(h, "bangturn.r" + s), p = points(h, "bangturn.r" + s);
+  assert.eq(l.filter(x => x[0] == "#").length, 1, "one header");
+  assert.near(p[0][1], 51.5, 0.0001, "starts at the right place");
+  for (let i = 1; i < p.length; i++) assert(metres(p[i - 1], p[i]) < 20, "no leap at point " + i);
 });
