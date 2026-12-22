@@ -94,6 +94,7 @@ On the walk screen:
 - On start, BangTurn writes five timer entries to `sched` (turnaround at 30 min; countdown buzzes at 45, 52.5 and 56.25 min, scaled to the walk length; silent walk end at 60 min, which turns GPS off), each with `js` pointing back to BangTurn, so the alert opens BangTurn wherever you are. The start time is saved in `bangturn.json` so the countdown can be redrawn after leaving and reopening the app.
 - Requires the **Scheduler** (`sched`) app as a dependency in `metadata.json`.
 - If the watch reboots mid-walk, `sched` restores the timer.
+- Another alarm or timer left on the screen doesn't hold up BangTurn's: TURN AROUND shows over it for its 6 s, then the other alarm comes back until it is dismissed. Countdown buzzes come through behind it.
 
 ## Battery
 

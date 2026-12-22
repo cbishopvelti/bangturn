@@ -1,7 +1,10 @@
 /* Alerts tests: start buzz, countdown buzzes, turnaround alarm, Quiet Mode
    and firing through the real sched entries.
    Run: npm test  (or: node tests/run.js tests/alerts.test.js -v) */
+const fs = require("fs");
+const path = require("path");
 const { test, assert } = require("./harness");
+const { BANGLE_DIR } = require("./emulator");
 
 const MIN = 60000;
 const BT = 'require("bangturn")';
@@ -183,6 +186,7 @@ test("sched fires the 15 min countdown buzz in whatever app is open", async h =>
   await h.wait(3000);
   assert.eq(buzzes(h).map(b => b[1]), [200], "one short buzz");
   assert.eq(h.eval("global.__FILE__"), file, "stayed in the clock");
+  assert.eq(h.eval(`${BT}.read().buzzed||0`), 0, "from sched, not the backup timer");
   assert.eq(h.eval(`${BT}.getSched().map(a=>a.id)`).sort(),
     ["bangturn.back4", "bangturn.back8", "bangturn.end"]);
 });
@@ -268,4 +272,112 @@ test("alerts leave twist and tap wake-ups as the user set them", async h => {
   await h.wait(500);
   assert.eq(h.eval(W), [true, true, false], "unchanged while buzzing");
   h.tx(`STOP()`);
+});
+
+/* Another alarm or timer left on the screen. sched.js (its "ALARM!" screen)
+   clears Bangle.SCHED, so sched wakes nobody until it is dismissed: the
+   core's backup() timer gives our alerts meanwhile. */
+
+/* A walk `walked` ms in, and someone else's alarm that goes off in 1.5 s and
+   isn't dismissed. Returns once its screen is showing. */
+async function otherAlarm(h, walked) {
+  // modules sched.js needs, which the App Loader installs with it
+  for (const m of ["buzz", "time_utils"])
+    h.tx(`require("Storage").write("${m}",${JSON.stringify(
+      fs.readFileSync(path.join(BANGLE_DIR, "BangleApps/modules", m + ".js"), "latin1"))})`);
+  await recordBuzz(h);
+  const now = h.eval("Date.now()");
+  h.tx(`${BT}.start(${now - walked})`);
+  h.tx(`(function(){var d=new Date(Date.now()+1500);require("sched").setAlarm("other",{del:false,` +
+    `t:d.getHours()*3600000+d.getMinutes()*60000+d.getSeconds()*1000})})()`);
+  await h.load();
+  await waitFile(h, "sched.js", 5000);
+  await h.wait(500);
+  assert.eq(h.eval("Bangle.SCHED===undefined"), true, "sched is stopped by the alarm screen");
+}
+async function waitFile(h, file, ms) {
+  let f;
+  for (let i = 0; i < ms / 100; i++) {
+    f = h.eval("global.__FILE__");
+    if (f == file) return;
+    await h.wait(100);
+  }
+  assert.eq(f, file, "app open");
+}
+/* our buzzes since resetBuzz: 600 is the turnaround's, 200 a countdown's */
+const ours = h => buzzes(h).map(b => b[1]).filter(t => t == 200 || t == 600);
+/* "Stop" on the alarm screen, as sched.js does it with its own copy of the
+   list, read when it opened */
+const dismiss = "require('sched').dismissAlarm(alarms,alarms.find(function(a){return a.id=='other'}));load()";
+
+test("another alarm left on screen doesn't hold up the turnaround", async h => {
+  await otherAlarm(h, 28 * MIN);
+  const at = h.eval(`${BT}.status().start`) + 30 * MIN;
+  await h.wait(at - h.eval("Date.now()") - 2000);
+  assert.eq(h.eval("global.__FILE__"), "sched.js", "alarm screen still there before the turnaround");
+  await waitFile(h, "bangturn.app.js", 4000);
+  assert.near(h.eval("Date.now()") - at, 0, 1500, "on time");
+  await h.wait(5000);
+  assert(alarmShowing(h), "TURN AROUND stays for its whole 6 s");
+  assert(ours(h).filter(t => t == 600).length >= 6, "buzzing all along");
+  // then the other alarm comes back, to be dismissed (sched itself doesn't
+  // bring an alarm back once midnight has passed)
+  if (new Date(at).getUTCDate() != new Date(at - 2 * MIN).getUTCDate()) return;
+  await waitFile(h, "sched.js", 5000);
+  h.tx(dismiss);
+  await h.wait(5000);
+  assert(!["sched.js", "bangturn.app.js"].includes(h.eval("global.__FILE__")), "back to the clock, no second TURN AROUND");
+  assert.eq(h.eval(`${BT}.getSched().map(a=>a.id)`).sort(),
+    ["bangturn.back2", "bangturn.back4", "bangturn.back8", "bangturn.end"]);
+});
+
+test("another alarm left on screen: the countdown still buzzes, once, and the walk ends", async h => {
+  await otherAlarm(h, 44 * MIN);
+  await h.wait(40000); // the other alarm's own buzzes are over
+  resetBuzz(h);
+  await h.wait(20000);
+  assert.eq(ours(h), [200], "half of the way back");
+  assert.eq(h.eval("global.__FILE__"), "sched.js", "the alarm screen stays");
+  await h.wait(7.5 * MIN);
+  assert.eq(ours(h), [200, 200, 200], "a quarter: 2 more");
+  // dismissed just after: the entries sched.js kept don't buzz again
+  h.tx(dismiss);
+  await h.wait(5000);
+  assert.eq(ours(h), [], "no repeat after dismissing (recorder starts again with the clock)");
+  assert.eq(h.eval(`${BT}.getSched().map(a=>a.id)`).sort(), ["bangturn.back8", "bangturn.end"]);
+  await h.wait(3 * MIN);
+  await h.wait(MIN);
+  assert.eq(ours(h), [200, 200, 200], "an eighth, from sched again");
+});
+
+test("another alarm dismissed just after a countdown buzz: no second buzz", async h => {
+  await otherAlarm(h, 44 * MIN);
+  await h.wait(MIN + 5000);
+  assert.eq(ours(h).filter(t => t == 200), [200], "buzzed behind the alarm screen");
+  h.tx(dismiss);
+  await h.wait(5000);
+  assert.eq(ours(h), [], "not again from the entry sched.js kept");
+  assert.eq(h.eval(`${BT}.getSched().map(a=>a.id)`).sort(),
+    ["bangturn.back4", "bangturn.back8", "bangturn.end"]);
+});
+
+test("another alarm left on screen to the end: the walk ends silently", async h => {
+  await otherAlarm(h, 59 * MIN);
+  await h.wait(40000);
+  resetBuzz(h);
+  await h.wait(30000);
+  assert.eq(h.eval(`${BT}.isActive()`), false, "walk ended");
+  assert.eq(buzzes(h), [], "silent");
+  assert.eq(h.eval("global.__FILE__"), "sched.js", "the alarm screen stays");
+  h.tx(dismiss);
+  await h.wait(5000);
+  assert.eq(h.eval(`${BT}.getSched()`), [], "nothing left in sched");
+});
+
+test("an alarm at the same moment as the turnaround: both show", async h => {
+  await otherAlarm(h, 30 * MIN - 2000); // our turn is half a second after it
+  await waitFile(h, "bangturn.app.js", 4000);
+  await h.wait(4000);
+  assert(alarmShowing(h), "TURN AROUND not cut short");
+  await waitFile(h, "sched.js", 6000);
 });

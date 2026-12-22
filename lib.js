@@ -168,7 +168,8 @@ function emit(type) {
      dur: the walk's length in minutes (the setting when it started),
      offset: number of "-1 min" taps (minutes the start was moved earlier),
      turned: true once the turnaround has passed (alarm fired or skipped),
-     alert: "turn" while a turnaround alert is waiting to be shown (transient) }
+     alert: "turn" while a turnaround alert is waiting to be shown (transient),
+     buzzed: ms into the walk of the last countdown buzz given by backup() }
    After "Cancel walk": { undo: the cancelled walk's state } (see cancel()) */
 
 /* The walk's start is a whole number of ms. A real watch's Date.now() has
@@ -320,6 +321,42 @@ exports.catchUp = function (now) {
   if (moved) writeSched(list);
 };
 
+/* An alarm screen (sched.js, also Multi Timer's) clears Bangle.SCHED when it
+   opens, so nothing in sched fires until the user dismisses it: another
+   alarm left on the screen held up the turnaround for as long. So every app
+   that loads during a walk also gets a timer of ours for the walk's next
+   event, which does nothing if sched is running (it has the event then).
+   Called by the boot code during a walk.
+   The turnaround fires as usual (it leaves the alarm screen; the alarm comes
+   back after it, see bangturn.alerts). The rest happens in place and leaves
+   sched.json alone: rearming sched would ring the other alarm again, and
+   sched.js writes back its own older copy of the list when it is dismissed.
+   Our entries left in it fire then, and fire() drops them. */
+exports.backup = function () {
+  var s = exports.read();
+  if (!exports.isActive(s)) return;
+  // the first event still in sched, so one that came due while the alarm
+  // screen was loading isn't missed
+  var ids = exports.getSched().map(function (a) { return a.id; });
+  var e = events(exports.duration(s)).filter(function (e) {
+    return ids.indexOf(APPID + "." + e[0]) >= 0 && !(e[1] <= s.buzzed);
+  })[0];
+  if (!e) return;
+  setTimeout(function () {
+    s = exports.read();
+    if (Bangle.SCHED || !exports.isActive(s)) return;
+    if (e[0] == "turn") return exports.fire("turn");
+    if (e[0] == "end") {
+      exports.write({});
+      return emit("end");
+    }
+    buzz(e[0], s);
+    s.buzzed = e[1];
+    exports.write(s);
+    exports.backup();
+  }, Math.max(1000, exports.startTime(s) + e[1] - Date.now()));
+};
+
 /* ---------- actions ---------- */
 
 /* Start a walk now (or at time `at`, for tests). Returns the new state.
@@ -409,7 +446,8 @@ exports.minusOne = function (now) {
    - "turn": marks the walk turned, flags the alert and loads the app, which
      shows it via require("bangturn.alerts").turnaround(). Emits "turn".
    - "back2".."back8": require("bangturn.alerts").countdown(n) in place,
-     whatever app is open. Emits "buzz". Skipped if over a minute late.
+     whatever app is open. Emits "buzz". Skipped if over a minute late, or
+     if backup() gave it already.
    - "end": finish() (silent). Emits "end". So does any entry that fires
      after the walk's time is up. */
 exports.fire = function (id) {
@@ -428,19 +466,23 @@ exports.fire = function (id) {
     load("bangturn.app.js");
     return;
   }
-  if (BUZZES[id] && !late(id, s)) {
-    emit("buzz");
-    require("bangturn.alerts").countdown(BUZZES[id]);
-  }
+  if (BUZZES[id]) buzz(id, s);
 };
+
+function buzz(id, s) {
+  if (skip(id, s)) return;
+  emit("buzz");
+  require("bangturn.alerts").countdown(BUZZES[id]);
+}
 
 /* A countdown buzz more than LATE after its time (sched catching up after
    the watch was off) would give the wrong count of minutes left, so it is
-   skipped. The turnaround alarm still shows when late. */
+   skipped, and so is one that backup() has given already. The turnaround
+   alarm still shows when late. */
 var LATE = MIN;
-function late(id, s) {
+function skip(id, s) {
   var e = events(exports.duration(s)).filter(function (e) { return e[0] == id; })[0];
-  if (!e) return true;
+  if (!e || e[1] <= s.buzzed) return true;
   return Date.now() - (exports.startTime(s) + e[1]) > LATE;
 }
 
