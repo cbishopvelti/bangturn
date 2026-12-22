@@ -40,7 +40,7 @@ Tell you when to turn around on an out-and-back walk. Start it when you set off 
 - Average speed in **kph** (or **mph**, chosen with Units in the button menu or Settings > Apps > BangTurn; kph by default), one decimal place, measured with **GPS**.
 - First 30 min: one row, `→ 5.2 kph`, the average since the start. The rows are marked with arrows, not words: → (pointing right) for Out, ← (pointing left) for Back.
 - At the turnaround that value freezes, and a second row appears: `← 4.9 kph`, the average since the turnaround, updated as you walk.
-- Average = distance covered / time elapsed in that half. Distance is the sum of GPS fix-to-fix distances, ignoring fixes with poor accuracy (HDOP too high) and jumps that imply more than ~15 kph.
+- Average = distance covered / time elapsed in that half. Distance is the sum of GPS fix-to-fix distances, ignoring fixes with poor accuracy (an HDOP over 5 from the watch's own GPS, worse than 25 m from the phone) and jumps that imply more than ~15 kph.
 - Before the first fix the row shows `-- kph`. If you use −1 min, the speed still uses only the time GPS has been running, since there's no distance for the minutes before you pressed start.
 - GPS turns on when the walk starts and off when it ends or is cancelled.
 - With the phone supplying GPS (Android Integration's Overwrite GPS) and Bluetooth connected, the watch's own GPS chip only comes on after a minute with no phone fix, and goes off at the phone's next one. Android Integration alone switches after about a second's delay, so the chip flaps on and off. If Bluetooth drops, the chip comes on at once.

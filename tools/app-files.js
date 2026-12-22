@@ -4,7 +4,10 @@
    file. Tests, tools and docs stay in this repository.
 
      node tools/app-files.js <dest dir> [src dir]   copies them into dest
-     require("./app-files").list(src)                the relative paths */
+     require("./app-files").list(src)                the relative paths
+
+   src can be a pull request's files (tools/build-previews.sh), so a path or
+   a link that leads out of src is an error, not something to publish. */
 const fs = require("fs");
 const path = require("path");
 
@@ -13,7 +16,19 @@ function list(src) {
   const files = new Set(["metadata.json", "ChangeLog", m.icon, m.readme, m.interface]);
   for (const s of m.screenshots || []) files.add(s.url);
   for (const s of m.storage) if (s.url) files.add(s.url);
-  return [...files].filter(f => f && fs.existsSync(path.join(src, f)));
+  const root = fs.realpathSync(src);
+  const outside = (from, to) => {
+    const rel = path.relative(from, to);
+    return rel == ".." || rel.startsWith(".." + path.sep) || path.isAbsolute(rel);
+  };
+  return [...files].filter(f => {
+    if (!f) return false;
+    const file = path.join(root, f);
+    if (outside(root, file)) throw new Error(`${f} is outside the app's folder`);
+    if (!fs.existsSync(file)) return false;
+    if (outside(root, fs.realpathSync(file))) throw new Error(`${f} links outside the app's folder`);
+    return true;
+  });
 }
 
 function copy(src, dst) {

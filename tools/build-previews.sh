@@ -5,7 +5,10 @@
 #   sh tools/build-previews.sh [outdir]     (default: _site)
 #
 # so PR #33 installs from <site>/pr-33/. Only PRs whose branch is in this
-# repository get one, never forks. The PR's files are only copied, never run.
+# repository get one, never forks. The PR's files are only read, never run:
+# the build tools are the checked-out ones (main's when the page is deployed),
+# so a PR's changes to tools/ show in its preview only once merged. A PR that
+# can't be built is skipped, so it can't hold up main's page.
 #
 # Version: 1.00.<main's build>.<commits the PR is ahead of main>, e.g.
 # 1.00.32.3. The App Loader offers it as an update over main's 1.00.32, and
@@ -44,11 +47,17 @@ while IFS="$(printf '\t')" read -r num sha url branch; do
   version="$BASE_VERSION.$MAIN_BUILD.$ahead"
   # A fresh worktree: the PR's own metadata.json says which files to take.
   git worktree add -q --detach "$WORK/pr-$num" "$sha"
+  built=1
   BANGTURN_SRC="$WORK/pr-$num" BANGTURN_VERSION="$version" \
     BANGTURN_PR="$num" BANGTURN_PR_URL="$url" BANGTURN_PR_BRANCH="$branch" \
-    LOADER_FROM="$OUT" sh "$REPO_DIR/tools/build-loader.sh" "$WORK/site-$num" | tail -1
-  mv "$WORK/site-$num" "$OUT/pr-$num"
+    LOADER_FROM="$OUT" sh "$REPO_DIR/tools/build-loader.sh" "$WORK/site-$num" > "$WORK/build.log" 2>&1 || built=0
   git worktree remove --force "$WORK/pr-$num"
+  if [ "$built" = 0 ]; then
+    cat "$WORK/build.log"
+    echo "PR #$num: build failed, skipped"
+    continue
+  fi
+  mv "$WORK/site-$num" "$OUT/pr-$num"
   printf '%s{"number":%s,"sha":"%s","version":"%s","path":"pr-%s/"}\n' \
     "$sep" "$num" "$sha" "$version" "$num" >> "$WORK/previews.json"
   sep=","

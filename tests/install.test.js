@@ -92,3 +92,31 @@ test("blink's phone update (install.json) installs over a running BangTurn and s
   await h.load("bangturn.app.js");
   assert.eq(h.eval('lines(require("bangturn").status()).time'), "60:00", "the compacted app runs");
 });
+
+test("the build tools read a pull request's files, never run them", async () => {
+  // the icon: only a plain atob("...") counts, anything else is refused, not run
+  const icon = content => installer.installedContent({ name: "bangturn.img", content, evaluate: true });
+  assert.eq(icon('atob("QUI=")\n'), "AB");
+  global.RAN = 0;
+  for (const c of ['(global.RAN=1,atob("QUI="))', 'atob((global.RAN=1,"QUI="))', 'atob("QUI=");global.RAN=1', 'atob(`${global.RAN=1}`)'])
+    assert.eq(icon(c), undefined, c);
+  assert.eq(global.RAN, 0, "nothing ran");
+  delete global.RAN;
+  // files listed or linked from outside the app's folder are refused
+  const { list } = require("../tools/app-files");
+  const dir = fs.mkdtempSync(path.join(require("os").tmpdir(), "bangturn-pr-"));
+  try {
+    const src = path.join(dir, "src");
+    fs.mkdirSync(src);
+    fs.writeFileSync(path.join(dir, "secret"), "x");
+    fs.writeFileSync(path.join(src, "app.js"), "1");
+    fs.symlinkSync("../secret", path.join(src, "link.js"));
+    const listed = url => {
+      fs.writeFileSync(path.join(src, "metadata.json"), JSON.stringify({ storage: [{ name: "a", url }] }));
+      try { return list(src); } catch (e) { return e.message; }
+    };
+    assert.eq(listed("app.js"), ["metadata.json", "app.js"]);
+    assert.eq(listed("../secret"), "../secret is outside the app's folder");
+    assert.eq(listed("link.js"), "link.js links outside the app's folder");
+  } finally { fs.rmSync(dir, { recursive: true }); }
+});

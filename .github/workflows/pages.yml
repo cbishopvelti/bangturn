@@ -16,7 +16,7 @@ on:
   # main, on main's ref, so the github-pages environment allows the deploy.
   # (It used pull_request_target, which GitHub now blocks by default in
   # public repositories.) The PRs' files are only copied onto the page,
-  # never run, and PRs from forks get no preview.
+  # never run (the build uses main's tools/), and PRs from forks get no preview.
   workflow_run:
     workflows: [PR changed]
     types: [completed]
@@ -25,6 +25,8 @@ on:
     paths:
       - tools/build-loader.sh
       - tools/build-previews.sh
+      - tools/install.js
+      - tools/app-files.js
       - .github/workflows/pages.yml
       - metadata.json
 permissions:

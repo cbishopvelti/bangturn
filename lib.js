@@ -358,28 +358,28 @@ exports.backup = function () {
     return ids.indexOf(APPID + "." + e[0]) >= 0 && !(e[1] <= s.buzzed);
   })[0];
   if (!e) return;
-  var at = exports.startTime(s) + e[1];
-  function check() {
-    timer = undefined;
-    s = exports.read();
-    if (!exports.isActive(s)) return;
-    var wait = at + (Bangle.SCHED ? GRACE : 0) - Date.now();
-    if (wait > 0) {
-      timer = setTimeout(check, wait);
-      return;
-    }
-    if (Bangle.SCHED || e[0] == "turn") return exports.fire(e[0]);
-    if (e[0] == "end") {
-      exports.write({});
-      return emit("end");
-    }
-    buzz(e[0], s);
-    s.buzzed = e[1];
-    exports.write(s);
-    exports.backup();
-  }
-  timer = setTimeout(check, Math.max(1000, at - Date.now()));
+  timer = setTimeout(check, Math.max(1000, -lateBy(e[0], s)), e[0]);
 };
+// backup()'s timer for event `id` (not a closure: that takes more memory)
+function check(id) {
+  timer = undefined;
+  var s = exports.read();
+  if (!exports.isActive(s)) return;
+  var wait = (Bangle.SCHED ? GRACE : 0) - lateBy(id, s);
+  if (wait > 0) {
+    timer = setTimeout(check, wait, id);
+    return;
+  }
+  if (Bangle.SCHED || id == "turn") return exports.fire(id);
+  if (id == "end") {
+    exports.write({});
+    return emit("end");
+  }
+  buzz(id, s);
+  s.buzzed = event(id, s)[1];
+  exports.write(s);
+  exports.backup();
+}
 
 /* ---------- actions ---------- */
 

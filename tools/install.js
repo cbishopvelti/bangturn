@@ -89,15 +89,13 @@ function bundle(root) {
 }
 
 /* What a file holds once installed, as bytes in a string: the source, or
-   for an evaluated file (the icon) the value of its expression, if Node can
-   work it out (atob only); undefined if not. */
+   for an evaluated file (the icon) the value of its expression, which must
+   be one atob("..."); undefined if it's anything else. The expression is
+   read, not run: PR previews are built from files nobody has merged yet. */
 function installedContent(f) {
   if (!f.evaluate) return f.content;
-  try {
-    const atob = b => Buffer.from(b, "base64").toString("latin1");
-    const v = new Function("atob", "return (" + f.content.trim() + ");")(atob);
-    return typeof v == "string" ? v : undefined;
-  } catch (e) { return undefined; }
+  const m = /^atob\((["'])([A-Za-z0-9+/]*={0,2})\1\)$/.exec(f.content.trim());
+  return m ? Buffer.from(m[2], "base64").toString("latin1") : undefined;
 }
 
 /* CRC32 of a byte string, as Espruino's E.CRC32 gives it. */
