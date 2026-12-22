@@ -119,6 +119,25 @@ test("poor HDOP fixes are ignored", async h => {
   assert.near(stats(h).outKm, before.outKm + 0.025, 0.005);
 });
 
+test("phone fixes: hdop is the accuracy in metres, good up to 25 m", async h => {
+  const w = walker(h);
+  const phone = m => ({ hdop: m, externalSource: true });
+  start(h);
+  for (let i = 0; i <= 120; i++) { if (i) { w.move(5 / 3600); w.skip(1); } w.fix(phone(i % 2 ? 12.5 : 25)); }
+  const before = stats(h);
+  assert.eq(before.outMs, 120000, "every fix counted");
+  assert.near(before.outKm, 5 * 120 / 3600, 1e-6, "distance");
+  assert.near(speeds(h).out, 5, 0.001);
+  // slow enough to pass as walking, so only the accuracy can rule them out
+  for (let i = 1; i <= 20; i++) { w.skip(1); w.fixAt(0, 0.00125 * i, phone(25.1)); }
+  assert.eq(stats(h), before, "nothing counted from fixes worse than 25 m");
+  // the watch's own GPS taking over goes by its HDOP again
+  w.skip(1); w.fix({ hdop: 12.5 });
+  assert.eq(stats(h), before, "nothing counted from the watch at HDOP 12.5");
+  w.fix({ hdop: 5 });
+  assert.eq(stats(h).outMs, 141000);
+});
+
 test("a jump implying more than 15 kph is ignored", async h => {
   const w = walker(h);
   start(h);

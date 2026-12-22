@@ -124,7 +124,8 @@ before a check that needs the watch on your wrist.
    the right countdown and Out speed, and the alarms still come.
 10. **A real walk.** Walk the full hour outdoors with the watch on the clock.
     Check the alarm is hard to miss, and compare the Out and Back speeds with
-    a phone app. The GPS filter (ignores fixes with HDOP over 5, counts
+    a phone app. The GPS filter (ignores the watch's fixes with HDOP over 5
+    and the phone's worse than 25 m, counts
     distance in 10 m steps, drops jumps over 15 kph) is untuned, so note
     readings that look too high or too low, and whether standing still
     creeps up the distance. Note the battery before and after: the spec

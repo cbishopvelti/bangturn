@@ -7,7 +7,9 @@
    The app reads the speeds with require("bangturn.speed").get().
 
    How distance and time are measured (docs/spec.md, "Speed"):
-   - Only fixes with a position and an HDOP of HDOP_MAX or better count.
+   - Only fixes with a position and good enough accuracy count: an HDOP of
+     HDOP_MAX or better from the watch's own GPS, ACC_MAX metres or better
+     from the phone, which sends its accuracy in metres as the hdop.
    - A fix that implies more than MAX_KPH since the last good fix is a GPS
      jump and is ignored. After MAX_REJECT jumps in a row the new position
      is taken as a fresh starting point, and the gap (its distance and its
@@ -44,7 +46,8 @@
 
 var FILE = "bangturn.gps.json";
 var TRAIL = "bangturn.trail"; // the trail's points: XY's bytes
-var HDOP_MAX = 5;     // fixes with a higher HDOP are ignored (about 25 m)
+var HDOP_MAX = 5;     // the watch's fixes with a higher HDOP are ignored (about 25 m)
+var ACC_MAX = 25;     // m: ...and the phone's with a worse accuracy (Gadgetbridge sends it as hdop)
 var MAX_KPH = 15;     // faster than this between two fixes is a GPS jump
 var MIN_MOVE = 0.01;  // km: distance is counted in steps of at least 10 m
 var MAX_REJECT = 5;   // jumps in a row before restarting from the new position
@@ -91,7 +94,7 @@ var saved;          // fix time of the last save
 var trailAt;        // ...and of the last save of the trail
 var endTimer;       // fires just after the walk's end (see armEnd)
 var src, srcAt;     // where the last GPS event came from ("phone"/"watch"), and when
-var fixAt;          // when the last GPS event with a position came (any HDOP)
+var fixAt;          // when the last GPS event with a position came (any accuracy)
 var H = [];         // samples of recent good fixes, oldest first: fix time, km counted so far, ...
 var hAt;            // when the last of them came (the watch's clock)
 /* The trail home, in RAM (saved as TRAIL). Points are whole metres east and
@@ -424,7 +427,7 @@ function onGPS(f) {
   if (f.fix && !isNaN(f.lat) && !isNaN(f.lon)) fixAt = srcAt;
   // The walk is over. The core's "end" follows, but never leave GPS on.
   if (el >= DUR) return stop();
-  if (!f.fix || isNaN(f.lat) || isNaN(f.lon) || f.hdop > HDOP_MAX) return;
+  if (!f.fix || isNaN(f.lat) || isNaN(f.lon) || f.hdop > (f.externalSource ? ACC_MAX : HDOP_MAX)) return;
   var t = f.time ? f.time.getTime() : NaN;
   var gt = !isNaN(t);
   if (!gt) t = Date.now();
