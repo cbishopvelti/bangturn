@@ -616,7 +616,7 @@ test("walk ending while the menu is open returns to idle", async h => {
   h.tx(`${BT}.start(${h.eval("Date.now()") - 30 * MIN})`);
   await h.load("bangturn.app.js");
   h.tx("showWalkMenu()");
-  h.tx(`${BT}.fire("end")`);
+  h.tx(`${BT}.finish()`);
   assert.eq(h.eval("screen"), "main");
   assert.eq(screenText(h).rows, ["Tap to start"]);
 });

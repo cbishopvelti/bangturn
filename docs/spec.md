@@ -1,6 +1,6 @@
 # BangTurn: turnaround timer for Bangle.js 2
 
-**Status:** v1.4 (2026-11-19)
+**Status:** kept up to date with the app (reviewed 2026-12-22)
 
 ## Purpose
 
@@ -12,7 +12,7 @@ Tell you when to turn around on an out-and-back walk. Start it when you set off 
 2. Tap the screen. The one-hour countdown begins and the watch confirms with one short buzz.
 3. You can leave the app and go back to the clock. The timer keeps running in the background.
 4. When the countdown reaches 30 minutes left, the watch vibrates with a distinct pattern and shows **TURN AROUND**.
-5. The alarm stops as soon as the watch unlocks (you raise your wrist to look, press the button or tap), or after 6 seconds, whichever comes first.
+5. The alarm stops on a button press or a tap on the screen, or after 6 seconds, whichever comes first. The watch unlocking doesn't stop it (see Alerts).
 6. The countdown carries on for the walk back, with short countdown buzzes at half, a quarter and an eighth of the way back left (15, 7.5 and 3.75 minutes on an hour walk). At zero the walk ends silently (no buzz): GPS turns off and the app returns to the idle screen. If the app is open then, it goes back to the watch's clock 4 minutes later (locked or not), unless you pressed the button or started another walk in the meantime. Cancelling a walk, or opening the app after the walk has ended, doesn't do this.
 
 ## Duration
@@ -21,7 +21,7 @@ Tell you when to turn around on an out-and-back walk. Start it when you set off 
 - Adjustable: the button on the idle screen opens a menu with **Length**, or Settings > Apps > BangTurn > Length. Two scroll wheels side by side, hours (0 to 9) and minutes (0 to 59), like a phone's duration picker: drag a wheel up or down, or tap the number above or below the middle band. The total shows underneath in minutes ("90 min"). The button or the back arrow saves it. A drag that goes more sideways than up or down is a swipe and leaves the wheels as they were. Shortest walk 1 minute, longest 9 h 59.
 - The countdown still shows minutes only: 1 h 30 starts at `90:00`, and the widget shows `89` etc.
 - A new length applies to the next walk. A walk already running keeps the length it started with.
-- Countdown buzzes only come after the turnaround: a 20 minute walk has no 15 min buzz, a 10 minute walk only the 4 and 1 min ones.
+- Countdown buzzes scale with the length, so every walk gets all three after its turnaround (a 20 minute walk: 5, 2.5 and 1.25 minutes left).
 
 ## UI (176×176 touchscreen, single button)
 
@@ -33,12 +33,12 @@ Tell you when to turn around on an out-and-back walk. Start it when you set off 
 | Alert | "TURN AROUND", full-screen high contrast | Stops alarm | Tap: stops alarm |
 
 - High contrast, large digits: readable in sunlight on the memory LCD.
-- A small widget, to the left of the battery, shows the remaining minutes (rounded down, the same minutes as the countdown's `m:ss`) on the clock and other apps while a timer is running. It is hidden inside BangTurn itself, which shows the countdown.
+- A small widget, to the left of the battery, shows the remaining minutes (rounded down, the same minutes as the countdown's `m:ss`) on the clock and other apps while a timer is running. It is hidden inside BangTurn itself, which shows the countdown. With the watch unlocked, a tap on the number opens BangTurn: on a clock the target reaches a little below the widget bar, in other apps it stays inside the bar.
 
 ## Speed
 
 - Average speed in **kph** (or **mph**, chosen with Units in the button menu or Settings > Apps > BangTurn; kph by default), one decimal place, measured with **GPS**.
-- First 30 min: one row, `→ 5.2 kph`, the average since the start. The rows are marked with arrows, not words: → (pointing right) for Out, ← (pointing left) for Back.
+- On the way out: one row, `→ 5.2 kph`, the average since the start. The rows are marked with arrows, not words: → (pointing right) for Out, ← (pointing left) for Back.
 - At the turnaround that value freezes, and a second row appears: `← 4.9 kph`, the average since the turnaround, updated as you walk.
 - Average = distance covered / time elapsed in that half. Distance is the sum of GPS fix-to-fix distances, ignoring fixes with poor accuracy (an HDOP over 5 from the watch's own GPS, worse than 25 m from the phone), jumps that imply more than ~15 kph, and fixes with a wrong date.
 - Before the first fix the row shows `-- kph`. If you use −1 min, the speed still uses only the time GPS has been running, since there's no distance for the minutes before you pressed start.
@@ -95,27 +95,25 @@ On the walk screen:
 - Requires the **Scheduler** (`sched`) app as a dependency in `metadata.json`.
 - If the watch reboots mid-walk, `sched` restores the timer.
 - Another alarm or timer left on the screen doesn't hold up BangTurn's: TURN AROUND shows over it for its 6 s, then the other alarm comes back until it is dismissed. Countdown buzzes come through behind it.
+- If the watch's local time changes during a walk (the phone sets another time zone, or summer time starts or ends), every alert still comes at its time into the walk.
 
 ## Battery
 
-- GPS is the main drain: on for the hour of the walk, roughly 10 to 20% of the battery per walk. No HRM or Bluetooth use.
+- GPS is the main drain: on for the hour of the walk, roughly 10 to 20% of the battery per hour. With the phone supplying GPS (see Speed) the watch's chip is mostly off and the fixes come over Bluetooth, which costs much less. No HRM use.
 - GPS runs from a small boot/background handler so speed keeps being tracked when you leave the app.
 - Redraw the countdown once a second only while the screen is unlocked. When locked, redraw once a minute. Seconds would freeze then, so while locked the countdown's `:ss` and the time of day's seconds are drawn in grey (dithered), frozen at the last redraw (the lock, then `:59` on the countdown and `:00` on the time each minute).
-- Nothing runs between ticks: the timer is a single `sched` wake-up, not a polling loop.
+- No polling loop: the walk's events are `sched` wake-ups (with a backup timer for when another alarm's screen has `sched` stopped).
 
-## Out of scope (v1)
+## Out of scope
 
 - Turnaround by distance
-- Changing the walk length
 - A warning buzz before the turnaround (the countdown buzzes are on the walk back only)
-- Logging walks or history
-- Phone app or Gadgetbridge integration
 
 ## Implementation notes
 
-- Espruino JavaScript, standard BangleApps layout: `app.js`, `widget.js`, `boot.js` (GPS tracking in the background), `metadata.json`, `app-icon.js`.
-- Test in the Espruino Web IDE emulator first, then on the watch.
-- Can be published to a personal fork of the BangleApps loader or uploaded directly via the Web IDE.
+- Espruino JavaScript, standard BangleApps layout. The files and how they fit together are in [ARCHITECTURE.md](ARCHITECTURE.md).
+- Tested in a headless emulator (`npm test`), then on the watch.
+- Listed in the official Bangle.js App Loader; development builds install from this repository's own loader (see [DEVELOPMENT.md](DEVELOPMENT.md)).
 
 ## Decisions
 
