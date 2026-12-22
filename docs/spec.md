@@ -18,7 +18,7 @@ Tell you when to turn around on an out-and-back walk. Start it when you set off 
 ## Duration
 
 - **1 hour** by default, turnaround at half the walk (30 minutes).
-- Adjustable: the button on the idle screen opens a menu with **Length**, or Settings > Apps > BangTurn > Length. Two scroll wheels side by side, hours (0 to 9) and minutes (0 to 59), like a phone's duration picker: drag a wheel up or down, or tap the number above or below the middle band. The total shows underneath in minutes ("90 min"). The button or the back arrow saves it. Shortest walk 1 minute, longest 9 h 59.
+- Adjustable: the button on the idle screen opens a menu with **Length**, or Settings > Apps > BangTurn > Length. Two scroll wheels side by side, hours (0 to 9) and minutes (0 to 59), like a phone's duration picker: drag a wheel up or down, or tap the number above or below the middle band. The total shows underneath in minutes ("90 min"). The button or the back arrow saves it. A drag that goes more sideways than up or down is a swipe and leaves the wheels as they were. Shortest walk 1 minute, longest 9 h 59.
 - The countdown still shows minutes only: 1 h 30 starts at `90:00`, and the widget shows `89` etc.
 - A new length applies to the next walk. A walk already running keeps the length it started with.
 - Countdown buzzes only come after the turnaround: a 20 minute walk has no 15 min buzz, a 10 minute walk only the 4 and 1 min ones.
