@@ -1,48 +1,45 @@
 # BangTurn architecture
 
-How the app is split up, and the interfaces between the parts, so the UI,
-alerts, GPS speed and widget work can go ahead in parallel without
-colliding. The behaviour itself is in [spec.md](spec.md).
+How the app is split up, and the interfaces between the parts. The
+behaviour itself is in [spec.md](spec.md).
 
-## Files and owners
+## Files
 
-| Repo file | Installed as | What it is | Owner |
-|---|---|---|---|
-| `lib.js` | `bangturn` (module) | Core: walk state, timing, `sched` entries | core |
-| `app.js` | `bangturn.app.js` | Screens and menu | UI |
-| `app-icon.js`, `app.png` | `bangturn.img` | Icon | UI |
-| `alerts.js` | `bangturn.alerts` (module) | Start buzz, turnaround alarm, countdown buzzes | alerts |
-| `boot.js` | `bangturn.boot.js` | Starts the speed module when a walk is running; ends a walk whose hour ran out while the watch was off | GPS speed |
-| `speed.js` | `bangturn.speed` (module) | GPS power, distance tracking in the background, average speeds for the UI | GPS speed |
-| `widget.js` | `bangturn.wid.js` | Minutes-left widget | widget |
-| `picker.js` | `bangturn.picker` (module) | Hours/minutes scroll wheel picker for the walk length: `show(mins, done)` | UI |
-| `settings.js` | `bangturn.settings.js` | Settings > Apps > BangTurn: "Length: N min" opens the picker | UI |
-| `metadata.json`, `tests/harness.js`, `tests/run.js`, `tools/install.js` | | App loader metadata, test harness, Web IDE installer | core (add your storage entries and tests freely) |
-
-Each task owns its files. Stubs are in place and already work end to end
-(a plain countdown, simple buzzes, GPS on/off, a minutes widget), so every
-task can replace its own file without waiting for the others. If you need
-something from another part, add it to this document in your PR rather
-than editing that part's file.
+| Repo file | Installed as | What it is |
+|---|---|---|
+| `lib.js` | `bangturn` (module) | Core: walk state, settings, timing, `sched` entries |
+| `app.js` | `bangturn.app.js` | Screens and menus |
+| `app-icon.js`, `app.png` | `bangturn.img` | Icon |
+| `alerts.js` | `bangturn.alerts` (module) | Start buzz, turnaround alarm, countdown buzzes |
+| `boot.js` | `bangturn.boot.js` | During a walk: starts the speed module, catches up on missed entries and sets the backup timer; ends a walk whose time ran out while the watch was off |
+| `speed.js` | `bangturn.speed` (module) | GPS power, distance tracking in the background, average speeds, the trail home and routes |
+| `widget.js` | `bangturn.wid.js` | Minutes-left widget; a tap on it opens the app |
+| `picker.js` | `bangturn.picker` (module) | Hours/minutes scroll wheel picker for the walk length: `show(mins, done)` |
+| `settings.js` | `bangturn.settings.js` | Settings > Apps > BangTurn: length (opens the picker), units, GPS log, watch GPS |
+| `interface.html` | (App Loader only) | Downloads the logged routes as GPX |
+| `metadata.json`, `tests/harness.js`, `tests/run.js`, `tools/install.js` | | App loader metadata, test harness, Web IDE installer |
 
 Data files:
 
 | File | Contents | Written by |
 |---|---|---|
 | `bangturn.json` | Walk state (below) | `lib.js` only |
+| `bangturn.settings.json` | `{mins, units, log, wgps}`: the settings (all optional) | `lib.js` only |
 | `bangturn.gps.json` | `{start, outKm, outMs, backKm, backMs, ...}`: distance and GPS time for each half, plus where tracking had got to, and the trail home's origin and spacing (`oa`, `oo`, `cd`) | `speed.js` only |
 | `bangturn.trail` | The trail home's points: the bytes of an `Int16Array` of metres east and north of the origin, 4 bytes a point, 2 KB at most | `speed.js` only |
 | `bangturn.log` | The raw GPS log of 1.06 and before: no longer written, erased by the next logged walk | |
 | `bangturn.r<start>` | Each walk's route, with the GPS log setting on (a StorageFile): a `now,lat,lon` line per 15 m, `# end=<ms>` once the walk is over; the last 10 walks (docs/spec.md, "GPS log") | `speed.js`; read by `interface.html` (GPX), read and erased by blink |
-| `sched.json` | Six entries with ids `bangturn.*` | `lib.js` only, through the `sched` module |
+| `sched.json` | Five entries with ids `bangturn.*` | `lib.js` only, through the `sched` module |
 
 ## Walk state: `bangturn.json`
 
-`{}` when idle. During a walk:
+`{}` when idle, or `{undo: <the walk's state>}` after a cancel (dropped by the
+next start). During a walk:
 
 ```js
 {
   start: 1763580000000, // ms epoch when Start was pressed
+  dur: 60,              // the walk's length in minutes (the setting when it started)
   offset: 0,            // number of "-1 min" taps
   turned: false,        // turnaround has passed (alarm fired, or skipped by -1 min)
   alert: "turn",        // only while a turnaround alert waits for the app to show it
@@ -60,8 +57,8 @@ Walk length: `getMins()` / `setMins(m)` read and save the setting
 `"settings"`). `start()` copies it into the walk as `dur` (minutes), so a
 change only affects the next walk. `duration(s)` is the walk's length in ms
 (the setting's when idle; 60 min for a walk saved without `dur`), and
-`events(dur)` its `[id, ms after start]` pairs: the countdown buzzes at
-1/2, 1/4 and 1/8 of the way back left. Use `status().duration` and
+`events(dur)` its `[id, ms after start]` pairs: the turnaround, the countdown buzzes at
+1/2, 1/4 and 1/8 of the way back left, and the end. Use `status().duration` and
 `status().turn`, not the constants, which are only the default hour:
 `DURATION` (3600000), `TURN`, `EVENTS` (the hour's), `BUZZES`
 (`{back2:1, back4:2, back8:3}`).
@@ -72,7 +69,8 @@ change only affects the next walk. `duration(s)` is the walk's length in ms
 | `fmt(ms)` | `"60:00"` (m:ss, no hours, rounds up to the second) |
 | `mins(ms)` / `untilMins(ms)` | The minutes of `fmt(ms)` (`47` for `47:30`, rounded down), used by the widget and the locked app; and ms until they change |
 | `isActive()` | A walk is running |
-| `read()` | The raw state object |
+| `read()` / `write(s)` | The raw state object (`write` is for the module and tests) |
+| `startTime(s?)` | The effective start |
 | `start()` | Starts a walk now, writes the five `sched` entries. Doesn't buzz: the app calls `alerts.started()`. |
 | `minusOne()` | Moves the start 1 minute earlier and reschedules, skipping past events. Past the turnaround: no alarm, `turned` set, phase becomes `"back"`. Past the end: the walk finishes. Returns the new `status()`. |
 | `cancel()` | Clears all BangTurn `sched` entries; the state becomes `{undo: <the walk's state>}` |
@@ -84,6 +82,13 @@ change only affects the next walk. `duration(s)` is the walk's length in ms
 | `takeAlert()` | Returns the pending alert (`"turn"`) and clears it, or `undefined` |
 | `fire(id)` | Called by `sched`; see below. Not for other parts to call. |
 | `schedule()`, `clearSched()`, `getSched()` | Rewrite, clear and list our `sched` entries (used internally and by tests) |
+
+The other settings, all emitting `"settings"` when saved:
+`getUnits()`/`setUnits(u)` (`"kph"` or `"mph"`; `toUnits(v, u)` converts a
+speed for display), `getLog()`/`setLog(on)` (keep each walk's route) and
+`getWatchGps()`/`setWatchGps(on)` (whether the watch's own GPS chip may be
+used). `swipeBack(options)` makes a swipe right act as `back` in a menu or
+the picker.
 
 `status`, `minusOne` and `start` take an optional time argument for tests.
 
@@ -101,6 +106,7 @@ anything loaded at the time (the app, the widget, the boot code) can react:
 | `"end"` | Walk reached zero, or `-1 min` pushed it past zero |
 | `"cancel"` | Walk cancelled |
 | `"restore"` | The cancelled walk was brought back (the state is the walk's again) |
+| `"settings"` | A setting was saved |
 
 Listen with `Bangle.on("bangturn", function(type) {...})`. On `"end"` and
 `"cancel"` no walk is running (`{}`, or `{undo}` after a cancel).
@@ -156,8 +162,7 @@ set when it runs out, `sched` is working and it does nothing. If not:
 
 ## Startup alert hook (UI and alerts)
 
-The turnaround alarm opens the app. The app **must** start like this (it
-already does in the stub):
+The turnaround alarm opens the app. The app **must** start like this:
 
 ```js
 if (bt.takeAlert() == "turn") alerts.turnaround(showMain); // alarm, then the countdown
@@ -202,6 +207,8 @@ For the UI:
 | `get()` | `{out, back, now, home}`. `out`, `back`: average kph (numbers), or `null` where there's no value yet. `out` freezes at the turnaround; `back` is `null` until then. A half has no value until GPS has tracked it for 10 s. `now`: kph over the last 20 s of fixes, `null` with under 5 s of them or no good fix for 15 s. `home`: km to the origin along the trail, `null` before the first good fix. |
 | `fmt(kph)` | `"5.2 kph"`, or `"-- kph"` for `null`. Use this rather than `toFixed(1)`, which doesn't carry in Espruino (`4.96` gives `"4.9"`). |
 | `stats()` | `{outKm, outMs, backKm, backMs, tracking}`: the distance and tracked time behind the speeds (for tests and debugging) |
+| `source()` | `{from, chip, wait, allow, fixAge}`: where GPS is coming from and whether the watch's chip is on, for Info and the GPS symbol |
+| `routes()` | The names of the logged route files, oldest first |
 | `trail()` | `{n, m, cd}`: points on the trail home, its length in metres, and the metres between points (for tests and debugging) |
 
 The app's `lines()` turns `v = speed.get()` into the rows: Out and (on the
@@ -223,6 +230,11 @@ How it tracks:
   phone GPS or no signal there may be no GPS events at all). Boot doesn't
   turn it on for a walk whose time has passed. The widget and the app also
   end such a walk instead of redrawing a 0 every second.
+- With Android Integration's "Overwrite GPS" (the phone's GPS), the module
+  wraps `Bangle.moveGPSPower` for the walk: while Bluetooth is connected the
+  watch's own chip only comes on after `PHONE_WAIT` (a minute) with no phone
+  fix. With the watch GPS setting off it never comes on, and without
+  "Overwrite GPS" GPS isn't asked for at all.
 - A fix counts if it has a position and is accurate enough: an HDOP of 5 or
   better (about 25 m) from the watch's own GPS, 25 m or better from the phone
   (`externalSource`), whose `hdop` is not an HDOP: Gadgetbridge puts
@@ -258,7 +270,7 @@ How it tracks:
   rest of the state). After a crash the trail carries on in a straight line
   from where it was last saved.
 - Which half a fix belongs to follows the core's clock: `back` once
-  `Date.now()` is `TURN` past the effective start. `-1 min` can move that,
+  `Date.now()` is half the walk's length past the effective start. `-1 min` can move that,
   and the `"offset"` event tells the module.
 - The state lives in RAM. It is saved to `bangturn.gps.json` on the `"kill"`
   event (every app change) and at most once a minute, and read back by
