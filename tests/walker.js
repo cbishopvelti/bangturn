@@ -28,6 +28,9 @@ function walker(h, opts) {
   /* move without any fixes */
   w.move = (north, east) => { w.lon += dLon(east || 0); w.lat += dLat(north); };
   w.skip = sec => { w.t += sec * 1000; };
+  /* `sec` seconds with no fix, on the watch's clock too: a fix over 10 s
+     ahead of what the watch's clock allows is taken for a wrong date */
+  w.gap = async sec => { w.skip(sec); await h.wait(sec * 1000); };
   /* walk at `kph` for `sec` seconds with a fix every `step` seconds.
      o.east: head east instead of north; o.south: head south; o.west: west;
      o.jitter: km each fix is off to the side, alternating left and right */
