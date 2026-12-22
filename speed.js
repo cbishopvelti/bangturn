@@ -14,6 +14,13 @@
      jump and is ignored. After MAX_REJECT jumps in a row the new position
      is taken as a fresh starting point, and the gap (its distance and its
      time) is left out.
+   - The GPS clock can be wrong too. A fix dated before the last good one, or
+     more than CLOCK_SLACK ahead of what the watch's clock allows, is ignored
+     in the same way, and MAX_REJECT in a row mean the clock was put right.
+   - GPS is at its worst just after it comes on. So if tracking restarts with
+     under START_MS tracked, what came before is dropped: the walk begins at
+     the new position. A lone first fix is dropped as soon as the next one
+     is a jump of more than START_KM.
    - Distance is added in straight steps of at least MIN_MOVE from the last
      counted position, so GPS jitter adds next to nothing, walking or
      standing. The part of a step walked so far is included in the speeds.
@@ -51,6 +58,9 @@ var ACC_MAX = 25;     // m: ...and the phone's with a worse accuracy (Gadgetbrid
 var MAX_KPH = 15;     // faster than this between two fixes is a GPS jump
 var MIN_MOVE = 0.01;  // km: distance is counted in steps of at least 10 m
 var MAX_REJECT = 5;   // jumps in a row before restarting from the new position
+var CLOCK_SLACK = 10000; // ms a fix's time may gain on the watch's clock
+var START_MS = 60000; // a restart with less tracked time than this moves the start of the walk
+var START_KM = 0.05;  // km: two first fixes further apart than this aren't just imprecise
 var MIN_MS = 10000;   // tracked time a half needs before it has an average
 var SAVE_MS = 60000;  // save to Storage at most this often
 var TRAIL_MS = 300000; // ...and the trail at most this often
@@ -79,7 +89,8 @@ var ROUTE_FREE = 65536; // bytes of storage a new route needs free
      pk,             km from there to the last good fix (the step in progress)
      la, lo, lt,     position and time (ms) of the last good fix
      gt,             true if lt is GPS time, false if it is the watch's clock
-     rej,            jumps in a row so far
+     co,             how far the GPS clock is ahead of the watch's (ms), at most so far
+     rej,            jumps (in place or time) in a row so far
      ph,             when the phone last sent a fix (ms, the watch's clock)
      oa, oo,         the origin: where the trail home starts (lat, lon)
      cd,             m between the trail's points now (CRUMB, doubled per thinning)
@@ -230,8 +241,13 @@ function routeOpen(fresh) {
     if (st.getFree() < ROUTE_FREE) return; // no room: no route, rather than a full watch
     S.ra = S.ro = undefined;
   } else if (!st.open(name, "r").getLength()) return; // carrying on: only a walk that was logging
-  rf = st.open(name, fresh ? "w" : "a");
-  if (!rf.getLength()) rf.write("# bangturn route 1 start=" + S.start + " dur=" + DUR + "\n");
+  if (fresh) return routeNew();
+  rf = st.open(name, "a");
+}
+/* An empty route file for this walk, over any it has */
+function routeNew() {
+  rf = require("Storage").open(ROUTE + S.start, "w");
+  rf.write("# bangturn route 1 start=" + S.start + " dur=" + DUR + "\n");
 }
 function routeAdd(lat, lon, now) {
   if (!rf || S.ra !== undefined && dist(S.ra, S.ro, lat, lon) * 1000 < ROUTE_M) return;
@@ -280,15 +296,24 @@ function closeStep(lat, lon) {
   S.lon = lon;
 }
 
-/* Take this fix as the place and time to measure from. */
-function restart(f, t, gt) {
+/* Take this fix as the place and time to measure from. first: as the start
+   of the walk too, dropping all there was before it. */
+function restart(f, t, gt, first) {
   closeStep(f.lat, f.lon);
+  if (first) {
+    S.outKm = S.outMs = S.backKm = S.backMs = 0;
+    S.oa = undefined; // trail() starts a new trail here
+    S.ra = S.ro = undefined;
+    if (rf) routeNew();
+  }
   S.la = f.lat;
   S.lo = f.lon;
   S.lt = t;
   S.gt = gt;
+  S.co = t - Date.now();
   S.rej = 0;
   dirty = true;
+  trailAt = undefined; // t may be before the last save's: save the trail with the next one
   H = [];
   mark(t);
   trail(f.lat, f.lon);
@@ -434,11 +459,14 @@ function onGPS(f) {
   if (saved === undefined) saved = t;
   // first fix (or the time source changed): nothing to measure from yet
   if (S.lt === undefined || S.gt != gt) return restart(f, t, gt);
-  var dt = t - S.lt;
-  if (dt <= 0) return;
-  if (dist(S.la, S.lo, f.lat, f.lon) * 3600000 > MAX_KPH * dt) {
-    // a jump: ignore it, unless GPS really has moved for good
-    if (++S.rej >= MAX_REJECT) restart(f, t, gt);
+  var dt = t - S.lt, co = t - Date.now();
+  if (!dt) return; // the same fix again
+  var jump = dist(S.la, S.lo, f.lat, f.lon);
+  if (dt < 0 || co - S.co > CLOCK_SLACK || jump * 3600000 > MAX_KPH * dt) {
+    // a jump, in time or place: ignore it, unless GPS really has moved for
+    // good. Of just two fixes far apart, the later is the better bet.
+    var ms = S.outMs + S.backMs;
+    if (++S.rej >= (ms || jump < START_KM ? MAX_REJECT : 1)) restart(f, t, gt, ms < START_MS);
     return;
   }
   if (!S.bk && el >= DUR / 2) {
@@ -453,6 +481,9 @@ function onGPS(f) {
   S.la = f.lat;
   S.lo = f.lon;
   S.lt = t;
+  // the most, not the latest: a fix that comes late looks behind, and the
+  // next one on time mustn't then look like a clock gone ahead
+  if (!(S.co >= co)) S.co = co;
   S.rej = 0;
   dirty = true;
   mark(t);

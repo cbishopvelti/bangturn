@@ -16,4 +16,5 @@
 1.14: Swiping right to leave the length picker no longer changes the length when the swipe drifts up or down
 1.15: Another alarm or timer left on the screen no longer holds up the turnaround, the countdown buzzes or the end of the walk
 1.16: Phone GPS: fixes with an accuracy of up to 25 m now count (anything worse than 5 m was ignored), so the speeds and the way home keep going where the phone's signal is weaker
-1.17: The turnaround, the countdown buzzes and the end of the walk stay on time when the time zone changes during a walk, or summer time starts or ends
+1.19: GPS: a wrong first position no longer stays as the start of the walk (it could put the way home out by a kilometre), and a fix with a wrong date no longer stops the speeds or adds time to them
+1.21: The turnaround, the countdown buzzes and the end of the walk stay on time when the time zone changes during a walk, or summer time starts or ends

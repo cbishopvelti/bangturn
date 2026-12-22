@@ -40,7 +40,7 @@ Tell you when to turn around on an out-and-back walk. Start it when you set off 
 - Average speed in **kph** (or **mph**, chosen with Units in the button menu or Settings > Apps > BangTurn; kph by default), one decimal place, measured with **GPS**.
 - First 30 min: one row, `→ 5.2 kph`, the average since the start. The rows are marked with arrows, not words: → (pointing right) for Out, ← (pointing left) for Back.
 - At the turnaround that value freezes, and a second row appears: `← 4.9 kph`, the average since the turnaround, updated as you walk.
-- Average = distance covered / time elapsed in that half. Distance is the sum of GPS fix-to-fix distances, ignoring fixes with poor accuracy (an HDOP over 5 from the watch's own GPS, worse than 25 m from the phone) and jumps that imply more than ~15 kph.
+- Average = distance covered / time elapsed in that half. Distance is the sum of GPS fix-to-fix distances, ignoring fixes with poor accuracy (an HDOP over 5 from the watch's own GPS, worse than 25 m from the phone), jumps that imply more than ~15 kph, and fixes with a wrong date.
 - Before the first fix the row shows `-- kph`. If you use −1 min, the speed still uses only the time GPS has been running, since there's no distance for the minutes before you pressed start.
 - GPS turns on when the walk starts and off when it ends or is cancelled.
 - With the phone supplying GPS (Android Integration's Overwrite GPS) and Bluetooth connected, the watch's own GPS chip only comes on after a minute with no phone fix, and goes off at the phone's next one. Android Integration alone switches after about a second's delay, so the chip flaps on and off. If Bluetooth drops, the chip comes on at once.
@@ -48,7 +48,7 @@ Tell you when to turn around on an out-and-back walk. Start it when you set off 
 
 ## Way home
 
-The origin is where the walk started (the first good GPS fix). The watch keeps the **trail** back to it: the path you have walked, by its shortest way.
+The origin is where the walk started (the first good GPS fix). If GPS turns out to have begun at the wrong place (the fixes jump elsewhere and stay there within the first minute of tracking), the origin is where they jumped to. The watch keeps the **trail** back to it: the path you have walked, by its shortest way.
 
 - Loops and there-and-back detours on the way out are cut out: when you come back within about 25 m of an earlier part of the trail, the trail is cut back to there.
 - On the way back you follow the trail, and it shortens as you go, whenever you actually turn around (early, late or on the alarm).
