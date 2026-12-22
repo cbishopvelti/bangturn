@@ -11,7 +11,8 @@
 #
 # tools/build-previews.sh also uses it to build one loader per open pull
 # request, with these optional settings:
-#   BANGTURN_SRC      folder to take BangTurn's files from (default: this repo)
+#   BANGTURN_SRC      folder to take BangTurn's files from (default: this repo);
+#                     they are only read, the build tools are always this repo's
 #   BANGTURN_VERSION  full version to publish (default: <version>.<commit count>, e.g. 1.00.42)
 #   BANGTURN_PR       PR number: adds a "preview of PR #N" banner and label
 #   BANGTURN_PR_URL, BANGTURN_PR_BRANCH  shown in that banner
@@ -69,13 +70,11 @@ if (env.BANGTURN_PR) m.description = "Preview of PR #" + env.BANGTURN_PR + ", no
 fs.writeFileSync(path.join(dst, "metadata.json"), JSON.stringify(m, null, 2) + "\n");
 console.log("bangturn version " + m.version);
 // What blink'"'"'s phone app sends the watch to update BangTurn (tools/install.js,
-// installJson), made with the source'"'"'s own tool (a PR'"'"'s preview with its own).
-const tool = path.join(src, "tools/install.js");
-const inst = fs.existsSync(tool) && require(tool);
-if (inst && inst.installJson) {
-  const built = parseInt(env.BANGTURN_BUILT || "", 10) || undefined;
-  fs.writeFileSync(path.join(dst, "install.json"), JSON.stringify(inst.installJson(dst, m.version, built)));
-}
+// installJson). Always made with this repo'"'"'s tool, never the one in src: for a
+// preview that is the PR'"'"'s code, which must not run here.
+const inst = require(path.join(repo, "tools/install.js"));
+const built = parseInt(env.BANGTURN_BUILT || "", 10) || undefined;
+fs.writeFileSync(path.join(dst, "install.json"), JSON.stringify(inst.installJson(dst, m.version, built)));
 ' "$SRC" apps/bangturn "$BUILD" "$REPO_DIR"
 
 # apps.json is normally made by Jekyll on GitHub Pages; build it directly.
