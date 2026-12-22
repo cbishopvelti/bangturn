@@ -227,7 +227,11 @@ function routeOpen(fresh) {
     st.open("bangturn.log", "r").erase(); // the raw GPS log of BangTurn 1.06 and before
     var old = exports.routes();
     while (old.length >= ROUTES_MAX) st.open(old.shift(), "r").erase();
-    if (st.getFree() < ROUTE_FREE) return; // no room: no route, rather than a full watch
+    // No room: no route, rather than a full watch. Erased files are room too:
+    // the firmware clears them out once the rest is used up (the route's
+    // first line takes a 40 KB block), except with less than 10% battery.
+    var u = st.getStats();
+    if (u.freeBytes + (E.getBattery() < 10 ? 0 : u.trashBytes) < ROUTE_FREE) return;
     S.ra = S.ro = undefined;
   } else if (!st.open(name, "r").getLength()) return; // carrying on: only a walk that was logging
   rf = st.open(name, fresh ? "w" : "a");
