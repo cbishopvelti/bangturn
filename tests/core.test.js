@@ -288,6 +288,10 @@ test("sched fires the turnaround: app loads and shows the alert", async h => {
   const s = h.eval(`${BT}.read()`);
   assert.eq([s.turned, s.alert], [true, undefined], "turned, alert taken by the app");
   expectEntries(h, now - TURN + 1500, ["back2", "back4", "back8", "end"]);
+  // sched waits while the alarm shows, and carries on after it
+  assert.eq(h.eval("Bangle.SCHED===undefined"), true, "sched stopped during the alarm");
+  h.tx(`Bangle.emit("touch",1,{x:88,y:88,type:0})`);
+  await h.wait(100);
   expectNext(h, "back2", now - TURN + 1500 + 45 * MIN, "next is the half-way-back buzz");
 });
 
